@@ -216,7 +216,8 @@ impl Scheduler {
 
         match self.break_time {
             None => self.schedule_next_break(now, settings, actions),
-            Some(time) if now > time => self.start_break(now, settings, actions),
+            // While the screen is locked, a break that is due stays pending.
+            Some(time) if now > time && !system.locked => self.start_break(now, settings, actions),
             Some(_) => {}
         }
     }
@@ -632,6 +633,27 @@ mod tests {
         assert_eq!(sim.run(5000, LOCKED), []);
         assert_eq!(sim.run(1, ACTIVE), []);
         assert_eq!(sim.seconds_left(), Some(60));
+    }
+
+    #[test]
+    fn break_due_shortly_after_locking_does_not_start() {
+        let mut sim = Simulation::new(settings());
+        sim.run(900, ACTIVE);
+        assert_eq!(sim.run(290, LOCKED), []);
+        assert!(!sim.scheduler.is_having_break());
+        assert_eq!(sim.run(1, ACTIVE), []);
+        assert_eq!(sim.seconds_left(), Some(1000));
+    }
+
+    #[test]
+    fn break_due_while_locked_starts_after_unlocking_if_the_timer_is_kept() {
+        let mut sim = Simulation::new(Settings {
+            reset_on_screen_lock: false,
+            ..settings()
+        });
+        sim.run(900, ACTIVE);
+        assert_eq!(sim.run(290, LOCKED), []);
+        assert_eq!(sim.run(1, ACTIVE), [POPUP]);
     }
 
     #[test]
