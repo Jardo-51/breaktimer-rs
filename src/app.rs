@@ -148,7 +148,12 @@ impl App {
     fn handle_command(self: &Rc<Self>, command: Command) {
         log::info!("Command: {command:?}");
         match command {
-            Command::EnableBreaks => self.set_breaks_enabled(true, None),
+            Command::EnableBreaks => {
+                // Otherwise the countdown would start over for no reason.
+                if !self.settings().breaks_enabled {
+                    self.set_breaks_enabled(true, None);
+                }
+            }
             Command::DisableBreaks => self.set_breaks_enabled(false, None),
             Command::DisableBreaksFor(duration) => self.disable_breaks_for(duration),
             Command::DisableBreaksForRestOfDay => {
