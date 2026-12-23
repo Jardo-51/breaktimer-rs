@@ -78,8 +78,11 @@ impl Store {
         &self.data.settings
     }
 
-    pub fn set_settings(&mut self, settings: Settings) {
+    /// `disable_end_time` is when breaks get enabled again. Both are written
+    /// at once, so that the config is always consistent.
+    pub fn set_settings(&mut self, settings: Settings, disable_end_time: Option<DateTime<Local>>) {
         self.data.settings = settings;
+        self.data.disable_end_time = disable_end_time.map(|time| time.timestamp_millis());
         self.save();
     }
 
@@ -97,11 +100,6 @@ impl Store {
             .disable_end_time
             .and_then(DateTime::from_timestamp_millis)
             .map(|time| time.with_timezone(&Local))
-    }
-
-    pub fn set_disable_end_time(&mut self, time: Option<DateTime<Local>>) {
-        self.data.disable_end_time = time.map(|time| time.timestamp_millis());
-        self.save();
     }
 
     pub fn save(&self) {
@@ -279,9 +277,8 @@ mod tests {
             ..Settings::default()
         };
         let end = Local::now();
-        store.set_settings(settings.clone());
+        store.set_settings(settings.clone(), Some(end));
         store.set_app_initialized();
-        store.set_disable_end_time(Some(end));
 
         let store = Store::load(dir.path(), &dir.path().join("old"));
         assert!(!store.is_first_run());
@@ -291,6 +288,18 @@ mod tests {
             store.disable_end_time().unwrap().timestamp_millis(),
             end.timestamp_millis()
         );
+    }
+
+    #[test]
+    fn end_time_is_cleared_together_with_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::load(dir.path(), &dir.path().join("old"));
+        store.set_settings(Settings::default(), Some(Local::now()));
+        store.set_settings(Settings::default(), None);
+        assert_eq!(store.disable_end_time(), None);
+
+        let store = Store::load(dir.path(), &dir.path().join("old"));
+        assert_eq!(store.disable_end_time(), None);
     }
 
     #[test]

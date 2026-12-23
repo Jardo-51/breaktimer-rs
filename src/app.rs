@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use async_channel::Receiver;
-use chrono::{Days, Local, NaiveTime, TimeDelta};
+use chrono::{DateTime, Days, Local, NaiveTime, TimeDelta};
 use slint::{CloseRequestResponse, ComponentHandle, PlatformError, Timer, TimerMode};
 
 use crate::break_popup::{BreakPopup, PopupEvent, PopupOptions};
@@ -90,7 +90,7 @@ impl App {
         let now = Local::now();
         let disable_end_time = self.store.borrow().disable_end_time();
         if disable_end_time.is_some_and(|end| now >= end) {
-            self.set_breaks_enabled(true);
+            self.set_breaks_enabled(true, None);
         }
 
         let settings = self.settings();
@@ -146,8 +146,8 @@ impl App {
     fn handle_command(self: &Rc<Self>, command: Command) {
         log::info!("Command: {command:?}");
         match command {
-            Command::EnableBreaks => self.set_breaks_enabled(true),
-            Command::DisableBreaks => self.set_breaks_enabled(false),
+            Command::EnableBreaks => self.set_breaks_enabled(true, None),
+            Command::DisableBreaks => self.set_breaks_enabled(false, None),
             Command::DisableBreaksFor(duration) => self.disable_breaks_for(duration),
             Command::DisableBreaksForRestOfDay => {
                 let now = Local::now();
@@ -171,34 +171,42 @@ impl App {
     }
 
     fn disable_breaks_for(self: &Rc<Self>, duration: TimeDelta) {
-        self.set_breaks_enabled(false);
-        self.store
-            .borrow_mut()
-            .set_disable_end_time(Some(Local::now() + duration));
+        self.set_breaks_enabled(false, Some(Local::now() + duration));
     }
 
-    fn set_breaks_enabled(self: &Rc<Self>, enabled: bool) {
+    /// If `disable_end_time` is given, breaks get enabled again at that time.
+    fn set_breaks_enabled(
+        self: &Rc<Self>,
+        enabled: bool,
+        disable_end_time: Option<DateTime<Local>>,
+    ) {
         if let Some(window) = &*self.settings_window.borrow() {
             window.set_breaks_enabled(enabled);
         }
-        self.apply_settings(Settings {
+        let settings = Settings {
             breaks_enabled: enabled,
             ..self.settings()
-        });
+        };
+        self.apply_settings(settings, disable_end_time);
     }
 
-    fn apply_settings(self: &Rc<Self>, settings: Settings) {
+    fn apply_settings(
+        self: &Rc<Self>,
+        settings: Settings,
+        disable_end_time: Option<DateTime<Local>>,
+    ) {
         let previous = self.settings();
         let enabled = settings.breaks_enabled;
         let was_enabled = previous.breaks_enabled;
-        self.store.borrow_mut().set_settings(settings);
+        self.store
+            .borrow_mut()
+            .set_settings(settings, disable_end_time);
 
         if self.settings().auto_launch != previous.auto_launch {
             self.apply_autostart();
         }
         if enabled != was_enabled {
             log::info!("Breaks {}", if enabled { "enabled" } else { "disabled" });
-            self.store.borrow_mut().set_disable_end_time(None);
         }
         if enabled && !was_enabled {
             self.scheduler
@@ -297,7 +305,15 @@ impl App {
     fn handle_settings_event(self: &Rc<Self>, event: SettingsEvent) {
         match event {
             SettingsEvent::Save(settings) => {
-                self.apply_settings(*settings);
+                // Changing other settings doesn't affect when breaks get
+                // enabled again.
+                let disable_end_time = {
+                    let store = self.store.borrow();
+                    store
+                        .disable_end_time()
+                        .filter(|_| settings.breaks_enabled == store.settings().breaks_enabled)
+                };
+                self.apply_settings(*settings, disable_end_time);
                 self.update_tray();
             }
             SettingsEvent::PlaySound(sound, volume) => {
