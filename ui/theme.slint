@@ -1,0 +1,28 @@
+import { Palette } from "std-widgets.slint";
+import "fonts/Inter-Regular.ttf";
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
+import "fonts/Inter-Bold.ttf";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> background: dark ? #0a0a0a : #ffffff;
+    out property <color> foreground: dark ? #fafafa : #0a0a0a;
+    out property <color> card: dark ? #171717 : #ffffff;
+    out property <color> primary: dark ? #e5e5e5 : #171717;
+    out property <color> primary-foreground: dark ? #171717 : #fafafa;
+    out property <color> muted: dark ? #262626 : #f5f5f5;
+    out property <color> muted-foreground: dark ? #a1a1a1 : #737373;
+    out property <color> accent: dark ? #262626 : #f5f5f5;
+    out property <color> border: dark ? #ffffff1a : #e5e5e5;
+    out property <color> input: dark ? #ffffff26 : #e5e5e5;
+    out property <color> input-background: dark ? #ffffff0b : transparent;
+    out property <color> ring: dark ? #737373 : #a1a1a1;
+    out property <color> shadow: #0000000d;
+
+    out property <string> font: "Inter";
+    out property <length> radius-md: 8px;
+    out property <length> radius-lg: 10px;
+    out property <length> radius-xl: 14px;
+}

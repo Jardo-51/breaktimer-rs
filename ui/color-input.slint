@@ -1,0 +1,174 @@
+import { Theme } from "theme.slint";
+import { FocusRing, PopupPanel, TextField } from "widgets.slint";
+
+export global ColorFormat {
+    pure callback to-hex(color: color) -> string;
+    // Returns the fallback if the text isn't a valid color.
+    pure callback from-hex(text: string, fallback: color) -> color;
+}
+
+component Marker inherits Rectangle {
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    border-width: 2px;
+    border-color: white;
+    drop-shadow-blur: 3px;
+    drop-shadow-color: #00000080;
+}
+
+// A swatch that opens a color picker.
+export component ColorInput inherits Rectangle {
+    in property <color> value;
+    in property <color> outline;
+    in property <string> label;
+    callback edited(value: color);
+
+    // Kept separately, because the hue gets lost for shades of gray.
+    property <float> hue;
+    property <float> saturation;
+    property <float> brightness;
+
+    function load(color: color) {
+        root.saturation = color.to-hsv().saturation;
+        root.brightness = color.to-hsv().value;
+        if (root.saturation > 0 && root.brightness > 0) {
+            root.hue = Math.mod(color.to-hsv().hue, 360);
+        }
+    }
+
+    function open() {
+        root.load(root.value);
+        popup.show();
+    }
+
+    function pick(hue: float, saturation: float, brightness: float) {
+        root.hue = clamp(hue, 0, 359.9);
+        root.saturation = clamp(saturation, 0, 1);
+        root.brightness = clamp(brightness, 0, 1);
+        root.edited(hsv(root.hue, root.saturation, root.brightness));
+    }
+
+    width: 80px;
+    height: 40px;
+    border-width: 1px;
+    border-radius: 4px;
+    border-color: root.outline;
+    background: root.value;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-value: ColorFormat.to-hex(root.value);
+    accessible-action-default => {
+        root.open();
+    }
+
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.open();
+                return accept;
+            }
+            reject
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.open();
+            }
+        }
+    }
+
+    FocusRing {
+        active: scope.has-focus;
+        radius: 4px;
+    }
+
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: 224px;
+        height: 236px;
+        close-policy: close-on-click-outside;
+
+        PopupPanel {
+            VerticalLayout {
+                padding: 12px;
+                spacing: 12px;
+
+                area := Rectangle {
+                    height: 128px;
+                    background: hsv(root.hue, 1, 1);
+                    Rectangle {
+                        background: @linear-gradient(90deg, white, #ffffff00);
+                    }
+                    Rectangle {
+                        background: @linear-gradient(0deg, black, #00000000);
+                    }
+                    Marker {
+                        x: root.saturation * parent.width - self.width / 2;
+                        y: (1 - root.brightness) * parent.height - self.height / 2;
+                        background: root.value;
+                    }
+                    TouchArea {
+                        mouse-cursor: crosshair;
+                        function update() {
+                            root.pick(root.hue, self.mouse-x / self.width, 1 - self.mouse-y / self.height);
+                        }
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down) {
+                                self.update();
+                            }
+                        }
+                        moved => {
+                            self.update();
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 12px;
+                    border-radius: 6px;
+                    background: @linear-gradient(90deg, #f00 0%, #ff0 16.7%, #0f0 33.3%, #0ff 50%, #00f 66.7%, #f0f 83.3%, #f00 100%);
+                    Marker {
+                        x: root.hue / 360 * parent.width - self.width / 2;
+                        background: hsv(root.hue, 1, 1);
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        function update() {
+                            root.pick(self.mouse-x / self.width * 360, root.saturation, root.brightness);
+                        }
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down) {
+                                self.update();
+                            }
+                        }
+                        moved => {
+                            self.update();
+                        }
+                    }
+                }
+
+                hex := TextField {
+                    property <color> value: root.value;
+                    label: "Hex color";
+                    init => {
+                        self.text = ColorFormat.to-hex(root.value);
+                    }
+                    changed value => {
+                        // Leave the text alone if it's what changed the color.
+                        if (ColorFormat.from-hex(self.text, transparent) != self.value) {
+                            self.text = ColorFormat.to-hex(self.value);
+                        }
+                    }
+                    edited(text) => {
+                        root.edited(ColorFormat.from-hex(text, root.value));
+                        root.load(root.value);
+                    }
+                }
+            }
+        }
+    }
+}
