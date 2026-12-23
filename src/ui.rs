@@ -26,6 +26,7 @@ pub fn create_overlay<T>(create: impl FnOnce() -> T) -> T {
 /// Slint calls this for each new window. At that time none of the properties of
 /// the window are known, not even its title.
 pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
+    let attributes = platform::display::window_attributes(attributes);
     if CREATING_OVERLAY.get() {
         platform::display::overlay_window_attributes(attributes)
     } else {

@@ -52,7 +52,7 @@ impl ksni::Tray for TrayIcon {
     }
 
     fn title(&self) -> String {
-        "BreakTimer".into()
+        "BreakTimer RS".into()
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {

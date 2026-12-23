@@ -696,7 +696,7 @@ component SystemPage inherits Page {
 
     Card {
         title: "Start at login";
-        description: "Automatically start BreakTimer when you log into your computer.";
+        description: "Automatically start BreakTimer RS when you log into your computer.";
         has-content: false;
         has-switch: true;
         switch-checked: draft.auto-launch;
@@ -730,7 +730,7 @@ component WelcomeDialog inherits Rectangle {
             padding: 25px;
             spacing: 16px;
             Text {
-                text: "BreakTimer runs in the background";
+                text: "BreakTimer RS runs in the background";
                 color: Theme.foreground;
                 font-size: 18px;
                 font-weight: 600;
@@ -811,7 +811,7 @@ export component SettingsWindow inherits Window {
         toast.show();
     }
 
-    title: "BreakTimer — Settings";
+    title: "BreakTimer RS — Settings";
     icon: @image-url("../assets/icon.png");
     background: Theme.background;
     default-font-family: Theme.font;

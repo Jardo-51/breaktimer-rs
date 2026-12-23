@@ -24,7 +24,7 @@ fn desktop_entry(executable: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=BreakTimer\n\
+         Name=BreakTimer RS\n\
          Comment=Manage periodic breaks\n\
          Exec={}\n\
          StartupNotify=false\n\

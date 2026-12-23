@@ -34,7 +34,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         [name] if Command::from_cli(name).is_some() => instance::send(name)
-            .map_err(|error| format!("BreakTimer doesn't seem to be running ({error})").into()),
+            .map_err(|error| format!("BreakTimer RS doesn't seem to be running ({error})").into()),
         _ => Err(format!("invalid arguments\n\n{}", help()).into()),
     };
     match result {
@@ -49,7 +49,7 @@ fn main() -> ExitCode {
 fn help() -> String {
     let mut help = String::from(
         "Usage: breaktimer [COMMAND]\n\n\
-         Starts BreakTimer, or opens its settings if it's already running.\n\n\
+         Starts BreakTimer RS, or opens its settings if it's already running.\n\n\
          Commands for the running app:\n",
     );
     for (name, description, _) in CLI_COMMANDS {
@@ -63,7 +63,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let primary = match instance::acquire()? {
         Instance::Primary(primary) => primary,
         Instance::Secondary => {
-            eprintln!("BreakTimer is already running, opening its settings.");
+            eprintln!("BreakTimer RS is already running, opening its settings.");
             return Ok(instance::send("settings")?);
         }
     };

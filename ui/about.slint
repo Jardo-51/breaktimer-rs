@@ -24,7 +24,7 @@ export component AboutWindow inherits Window {
     in property <string> version;
     callback close-clicked;
 
-    title: "About BreakTimer";
+    title: "About BreakTimer RS";
     icon: @image-url("../assets/icon.png");
     background: Theme.background;
     default-font-family: Theme.font;
@@ -45,7 +45,7 @@ export component AboutWindow inherits Window {
                 alignment: center;
                 spacing: 4px;
                 Text {
-                    text: "BreakTimer";
+                    text: "BreakTimer RS";
                     color: Theme.foreground;
                     font-size: 18px;
                     font-weight: 600;
@@ -58,7 +58,16 @@ export component AboutWindow inherits Window {
         VerticalLayout {
             spacing: 4px;
             Paragraph {
-                text: "A Rust port of BreakTimer by Tom Watson:";
+                text: "A Rust port of BreakTimer by Jaroslav Brtiš:";
+            }
+            Link {
+                url: "https://github.com/Jardo-51/breaktimer-rs";
+            }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            Paragraph {
+                text: "Based on the original app by Tom Watson:";
             }
             Link {
                 url: "https://breaktimer.app";

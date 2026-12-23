@@ -1,4 +1,4 @@
-# breaktimer-rs
+# BreakTimer RS
 
 A Rust port of [BreakTimer](https://github.com/tom-james-watson/breaktimer-app),
 an app that reminds you to take regular breaks. It lives in the system tray and

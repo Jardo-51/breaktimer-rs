@@ -39,7 +39,7 @@ fn show_and_close(title: &str, body: &str) -> zbus::Result<()> {
     let id: u32 = proxy.call(
         "Notify",
         &(
-            "BreakTimer",
+            "BreakTimer RS",
             0u32,
             "",
             title,

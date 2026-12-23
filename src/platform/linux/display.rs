@@ -37,6 +37,11 @@ pub fn displays() -> Result<Vec<Display>, Error> {
     Ok(displays)
 }
 
+/// Sets the name of the app that desktops show for its windows.
+pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
+    WindowAttributesExtX11::with_name(attributes, "BreakTimer RS", "breaktimer")
+}
+
 /// Makes a window stay above all others on all workspaces, without taking the
 /// focus. The window manager doesn't get to control such windows at all.
 pub fn overlay_window_attributes(attributes: WindowAttributes) -> WindowAttributes {
