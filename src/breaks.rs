@@ -41,7 +41,10 @@ pub struct Scheduler {
     break_time: Option<Time>,
     having_break: bool,
     postponed_count: u32,
+    /// Set if the user gets notified about the absence.
     idle_start: Option<Time>,
+    /// Whether there was an absence that the user doesn't get notified about.
+    away_silently: bool,
     lock_start: Option<Time>,
     last_tick: Option<Time>,
     started_manually: bool,
@@ -56,6 +59,7 @@ impl Scheduler {
             having_break: false,
             postponed_count: 0,
             idle_start: None,
+            away_silently: false,
             lock_start: None,
             last_tick: None,
             started_manually: false,
@@ -241,7 +245,7 @@ impl Scheduler {
         {
             log::info!("Break timer reset [screen unlocked]");
             self.postponed_count = 0;
-            self.idle_start = None;
+            self.away_silently |= self.idle_start.take().is_some();
             self.schedule_next_break(now, settings, actions);
         }
     }
@@ -261,9 +265,11 @@ impl Scheduler {
             // After such a long time it's not helpful to tell the user about
             // the detected break, so forget when it started.
             self.idle_start = None;
+            self.away_silently = true;
         } else if since_last_tick > break_period {
             self.lock_start = None;
             self.break_time = None;
+            self.away_silently = true;
         } else if since_last_tick > idle_reset(settings) && settings.breaks_enabled {
             if self.idle_start.is_none() {
                 self.lock_start = None;
@@ -308,8 +314,12 @@ impl Scheduler {
         actions: &mut Vec<Action>,
         settings: &Settings,
     ) {
-        if let Some(start) = self.idle_start.take() {
-            if settings.idle_reset_enabled && settings.idle_reset_notification {
+        let idle_start = self.idle_start.take();
+        if std::mem::take(&mut self.away_silently) || idle_start.is_some() {
+            if let Some(start) = idle_start
+                && settings.idle_reset_enabled
+                && settings.idle_reset_notification
+            {
                 actions.push(Action::Notify {
                     title: "Break automatically detected".into(),
                     body: format!("Away for {}", format_duration(now - start)),
@@ -452,6 +462,10 @@ mod tests {
 
         fn sleep(&mut self, seconds: i64) {
             self.now += TimeDelta::seconds(seconds);
+        }
+
+        fn seconds_since_last_break(&self) -> i64 {
+            self.scheduler.time_since_last_break(self.now).num_seconds()
         }
 
         fn seconds_left(&self) -> Option<i64> {
@@ -678,6 +692,28 @@ mod tests {
         sim.sleep(20_000);
         assert_eq!(sim.run(1, ACTIVE), []);
         assert_eq!(sim.seconds_left(), Some(1000));
+        assert_eq!(sim.seconds_since_last_break(), 0);
+    }
+
+    #[test]
+    fn only_long_locks_reset_the_time_since_the_last_break() {
+        for reset_on_screen_lock in [true, false] {
+            for (lock_seconds, expected) in [(10, 511), (400, 0), (5000, 0)] {
+                let mut sim = Simulation::new(Settings {
+                    reset_on_screen_lock,
+                    idle_reset_notification: false,
+                    ..settings()
+                });
+                sim.run(500, ACTIVE);
+                assert_eq!(sim.run(lock_seconds, LOCKED), []);
+                assert_eq!(sim.run(1, ACTIVE), []);
+                assert_eq!(
+                    sim.seconds_since_last_break(),
+                    expected,
+                    "{lock_seconds} {reset_on_screen_lock}"
+                );
+            }
+        }
     }
 
     #[test]
