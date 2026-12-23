@@ -57,6 +57,8 @@ impl App {
         if app.store.borrow().is_first_run() {
             app.apply_autostart();
             app.store.borrow().save();
+        } else {
+            app.refresh_autostart();
         }
         app.restart_schedule();
         app.update_tray();
@@ -230,6 +232,16 @@ impl App {
         let enabled = self.store.borrow().settings().auto_launch;
         if let Err(error) = platform::autostart::set_enabled(enabled) {
             log::error!("Failed to change the autostart: {error}");
+        }
+    }
+
+    /// The binary might have been moved since the entry was created.
+    fn refresh_autostart(&self) {
+        if !self.manage_autostart.get() || !self.store.borrow().settings().auto_launch {
+            return;
+        }
+        if let Err(error) = platform::autostart::refresh() {
+            log::error!("Failed to update the autostart: {error}");
         }
     }
 

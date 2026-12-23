@@ -37,9 +37,9 @@ shows tray icons with an extension such as
 [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/).
 Without it, use the commands above.
 
-Unless disabled in the settings, release builds start at login. The autostart
-entry points to the binary that created it, so start the app once after moving
-the binary. Debug builds never change the autostart entry.
+Unless disabled in the settings, release builds start at login. The path in the
+autostart entry is updated whenever the app starts, so start it once after
+moving the binary. Debug builds never change the autostart entry.
 
 ### Files
 

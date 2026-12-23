@@ -20,17 +20,42 @@ pub fn set_enabled(enabled: bool) -> io::Result<()> {
     }
 }
 
+/// Updates the path of the binary in an existing entry, in case it was moved.
+/// Everything else is kept, because desktops can store their own values there.
+pub fn refresh() -> io::Result<()> {
+    refresh_file(&autostart_dir().join(FILE_NAME), &env::current_exe()?)
+}
+
+fn refresh_file(path: &Path, executable: &Path) -> io::Result<()> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let new_line = exec_line(executable);
+    let mut lines: Vec<&str> = content.lines().collect();
+    match lines.iter_mut().find(|line| line.starts_with("Exec=")) {
+        Some(line) if *line != new_line => *line = &new_line,
+        _ => return Ok(()),
+    }
+    fs::write(path, lines.join("\n") + "\n")
+}
+
 fn desktop_entry(executable: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=BreakTimer RS\n\
          Comment=Manage periodic breaks\n\
-         Exec={}\n\
+         {}\n\
          StartupNotify=false\n\
          Terminal=false\n",
-        quote(&executable.to_string_lossy())
+        exec_line(executable)
     )
+}
+
+fn exec_line(executable: &Path) -> String {
+    format!("Exec={}", quote(&executable.to_string_lossy()))
 }
 
 /// Quotes an argument of the `Exec` key. Backslashes are escaped twice, because
@@ -63,5 +88,27 @@ mod tests {
             entry.contains("\nExec=\"/opt/my apps/100%%/break\\\\$timer\"\n"),
             "{entry}"
         );
+    }
+
+    #[test]
+    fn moved_binary_is_updated() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let old = desktop_entry(Path::new("/old/breaktimer")) + "X-GNOME-Autostart-enabled=false\n";
+        fs::write(&path, &old).unwrap();
+
+        refresh_file(&path, Path::new("/new/breaktimer")).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            old.replace("/old/", "/new/")
+        );
+    }
+
+    #[test]
+    fn missing_entry_is_not_created_by_a_refresh() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        refresh_file(&path, Path::new("/new/breaktimer")).unwrap();
+        assert!(!path.exists());
     }
 }
