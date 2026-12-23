@@ -10,9 +10,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Runs on main always finish, so that every merged commit gets a result.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A new run for a pull request cancels the previous one. Other runs each get
+  # their own group, so that every push to main gets a result.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
