@@ -29,6 +29,8 @@ pub enum Action {
         /// Start the break right away instead of announcing it first.
         immediately: bool,
     },
+    /// Close the popup, which is still announcing the break.
+    ClosePopup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,11 +156,13 @@ impl Scheduler {
         }
 
         log::info!("Break ended");
-        self.having_break = false;
         self.started_manually = false;
 
         let mut actions = Vec::new();
-        // A break in the future was scheduled by snoozing or skipping, keep it.
+        if !std::mem::take(&mut self.having_break) {
+            // The break was postponed or withdrawn, so its time is already set.
+            return actions;
+        }
         if self.break_time.is_none_or(|time| time <= now) {
             self.postponed_count = 0;
             self.schedule_next_break(now, settings, &mut actions);
@@ -201,6 +205,13 @@ impl Scheduler {
         }
 
         self.update_lock_state(now, system, settings, actions);
+        if system.locked && self.having_break && self.current_break_start.is_none() {
+            // Nobody is there to start it. The break is still due, so it's
+            // treated like one that becomes due while the screen is locked.
+            log::info!("Announcement withdrawn [screen locked]");
+            self.having_break = false;
+            actions.push(Action::ClosePopup);
+        }
         let should_have_break = !self.having_break
             && settings.breaks_enabled
             && in_working_hours
@@ -690,6 +701,31 @@ mod tests {
         sim.run(900, ACTIVE);
         assert_eq!(sim.run(290, LOCKED), []);
         assert_eq!(sim.run(1, ACTIVE), [POPUP]);
+    }
+
+    #[test]
+    fn announcement_is_withdrawn_when_locking_the_screen() {
+        for (reset_on_screen_lock, expected) in [(true, vec![]), (false, vec![POPUP])] {
+            let mut sim = Simulation::new(Settings {
+                reset_on_screen_lock,
+                ..settings()
+            });
+            assert_eq!(sim.run(1001, ACTIVE), [POPUP]);
+            sim.run(30, ACTIVE);
+            assert_eq!(sim.run(1, LOCKED), [Action::ClosePopup]);
+            sim.end_popup();
+            assert_eq!(sim.run(200, LOCKED), []);
+            assert_eq!(sim.run(1, ACTIVE), expected);
+        }
+    }
+
+    #[test]
+    fn locking_the_screen_does_not_interrupt_a_started_break() {
+        let mut sim = Simulation::new(settings());
+        sim.run(1001, ACTIVE);
+        sim.scheduler.start_break_tracking(sim.now);
+        assert_eq!(sim.run(100, LOCKED), []);
+        assert!(sim.scheduler.is_having_break());
     }
 
     #[test]

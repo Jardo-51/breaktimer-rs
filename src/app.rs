@@ -108,6 +108,7 @@ impl App {
                 Action::Notify { title, body } => platform::notification::show(title, body),
                 Action::PlayStartSound => self.play_sound(Moment::BreakStart),
                 Action::ShowPopup { immediately } => self.show_popup(immediately),
+                Action::ClosePopup => self.close_popup(),
             }
         }
     }
@@ -219,10 +220,7 @@ impl App {
                 .reset_time_since_last_break(Local::now(), "breaks enabled");
         }
         if !enabled {
-            let popup = self.popup.borrow().clone();
-            if let Some(popup) = popup {
-                popup.close();
-            }
+            self.close_popup();
         }
         self.restart_schedule();
         saved
@@ -267,6 +265,13 @@ impl App {
             }
         });
         *self.popup.borrow_mut() = Some(popup);
+    }
+
+    fn close_popup(&self) {
+        let popup = self.popup.borrow().clone();
+        if let Some(popup) = popup {
+            popup.close();
+        }
     }
 
     fn handle_popup_event(self: &Rc<Self>, event: PopupEvent) {

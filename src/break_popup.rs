@@ -1,6 +1,6 @@
 //! The windows that announce and show a break, on all monitors at once.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -19,6 +19,8 @@ const GRACE_PERIOD: TimeDelta = TimeDelta::seconds(60);
 /// Afterwards the break starts on its own.
 const COUNTDOWN: TimeDelta = TimeDelta::seconds(60);
 const UPDATE_INTERVAL: Duration = Duration::from_millis(100);
+/// Longer times between updates mean that the computer was suspended.
+const MAX_UPDATE_GAP: TimeDelta = TimeDelta::seconds(5);
 /// Has to match the animations of the windows.
 const CLOSE_ANIMATION: Duration = Duration::from_millis(500);
 
@@ -54,6 +56,7 @@ pub struct BreakPopup {
     displays: Vec<Display>,
     phase: RefCell<Phase>,
     timer: Timer,
+    last_update: Cell<DateTime<Local>>,
     on_event: Box<dyn Fn(PopupEvent)>,
 }
 
@@ -84,6 +87,7 @@ impl BreakPopup {
             displays,
             phase: RefCell::new(Phase::Closed),
             timer: Timer::default(),
+            last_update: Cell::new(Local::now()),
             on_event: Box::new(on_event),
         });
 
@@ -150,10 +154,16 @@ impl BreakPopup {
 
     fn update(self: &Rc<Self>) {
         let now = Local::now();
+        let gap = now - self.last_update.replace(now);
         let mut next = None;
-        match &*self.phase.borrow() {
+        match &mut *self.phase.borrow_mut() {
             Phase::Announcement { start, windows } => {
-                let elapsed = now - start;
+                // Otherwise the break could start right after waking up, before
+                // it's known whether the screen is locked.
+                if gap.abs() > MAX_UPDATE_GAP {
+                    *start += gap;
+                }
+                let elapsed = now - *start;
                 let (message, progress) = announcement(elapsed);
                 for window in windows {
                     window.set_message(message.as_str().into());
@@ -165,7 +175,7 @@ impl BreakPopup {
             }
             Phase::Break { start, windows } => {
                 let length = TimeDelta::seconds(self.options.settings.break_length_seconds.into());
-                let elapsed = now - start;
+                let elapsed = now - *start;
                 for window in windows {
                     window.set_progress(fraction(elapsed, length));
                     window.set_time_left(format_time_left(length - elapsed).into());
