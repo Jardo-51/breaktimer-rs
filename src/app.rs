@@ -155,11 +155,11 @@ impl App {
                 }
             }
             Command::DisableBreaks => self.set_breaks_enabled(false, None),
-            Command::DisableBreaksFor(duration) => self.disable_breaks_for(duration),
+            Command::DisableBreaksFor(duration) => {
+                self.set_breaks_enabled(false, Some(Local::now() + duration));
+            }
             Command::DisableBreaksForRestOfDay => {
-                let now = Local::now();
-                let midnight = (now.date_naive() + Days::new(1)).and_time(NaiveTime::MIN);
-                self.disable_breaks_for(midnight - now.naive_local());
+                self.set_breaks_enabled(false, Some(end_of_day(Local::now())));
             }
             Command::StartBreakNow => self.scheduler.borrow_mut().start_break_now(Local::now()),
             Command::ShowSettings => self.show_settings(),
@@ -175,10 +175,6 @@ impl App {
             }
         }
         self.update_tray();
-    }
-
-    fn disable_breaks_for(self: &Rc<Self>, duration: TimeDelta) {
-        self.set_breaks_enabled(false, Some(Local::now() + duration));
     }
 
     /// If `disable_end_time` is given, breaks get enabled again at that time.
@@ -383,5 +379,40 @@ impl App {
         window.show()?;
         *self.about_window.borrow_mut() = Some(window);
         Ok(())
+    }
+}
+
+/// The start of the next day. That's not always midnight, because the clocks can
+/// skip it when they change.
+fn end_of_day(now: DateTime<Local>) -> DateTime<Local> {
+    let midnight = (now.date_naive() + Days::new(1)).and_time(NaiveTime::MIN);
+    (0..24)
+        .find_map(|hours| {
+            (midnight + TimeDelta::hours(hours))
+                .and_local_timezone(Local)
+                .earliest()
+        })
+        .unwrap_or(now + TimeDelta::days(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    /// Covers changes of the clocks if the local time zone has any.
+    #[test]
+    fn day_ends_at_midnight() {
+        let mut now = Local.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap();
+        for _ in 0..365 * 24 {
+            let end = end_of_day(now);
+            let tomorrow = now.date_naive() + Days::new(1);
+            assert_eq!(end.date_naive(), tomorrow, "{now}");
+            let midnight = tomorrow.and_time(NaiveTime::MIN);
+            if Local.from_local_datetime(&midnight).earliest().is_some() {
+                assert_eq!(end.naive_local(), midnight, "{now}");
+            }
+            now += TimeDelta::hours(1);
+        }
     }
 }
