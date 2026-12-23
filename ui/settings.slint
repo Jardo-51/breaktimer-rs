@@ -1,0 +1,965 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Button, Card, Checkbox, Field, IconButton, LabeledSwitch, PopupPanel, Pressable, PrimaryButton, Select, Slider, Switch, TextArea, TextField } from "widgets.slint";
+import { TimeInput } from "time-input.slint";
+import { ColorInput } from "color-input.slint";
+
+// The settings except for the working hours.
+export struct SettingsDraft {
+    auto-launch: bool,
+    breaks-enabled: bool,
+    notification-type: int,
+    break-frequency: int,
+    break-length: int,
+    postpone-length: int,
+    postpone-limit: int,
+    working-hours-enabled: bool,
+    idle-reset-enabled: bool,
+    idle-reset-length: int,
+    idle-reset-notification: bool,
+    reset-on-screen-lock: bool,
+    sound-type: int,
+    sound-volume: float,
+    break-title: string,
+    break-message: string,
+    background-color: color,
+    text-color: color,
+    show-backdrop: bool,
+    backdrop-opacity: float,
+    end-break-enabled: bool,
+    skip-break-enabled: bool,
+    postpone-break-enabled: bool,
+    immediately-start-breaks: bool,
+}
+
+export struct TimeRange {
+    from-minutes: int,
+    to-minutes: int,
+}
+
+export struct DayHours {
+    label: string,
+    enabled: bool,
+    ranges: [TimeRange],
+}
+
+// Indices of the options, in the order in which they are displayed.
+global Options {
+    out property <[string]> notification-types: ["Popup break", "Simple notification"];
+    out property <int> popup: 0;
+    out property <[string]> sounds: ["None", "Gong", "Blip", "Bloop", "Ping", "Sci-fi"];
+    out property <int> no-sound: 0;
+    out property <[string]> postpone-limits: ["1", "2", "3", "4", "5", "No limit"];
+    out property <int> no-limit: 5;
+}
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+
+    border-radius: Theme.radius-md;
+    border-width: self.active && Theme.dark ? 1px : 0px;
+    border-color: Theme.input;
+    background: !self.active ? transparent : Theme.dark ? Theme.input-background : Theme.background;
+    drop-shadow-blur: self.active ? 3px : 0px;
+    drop-shadow-offset-y: self.active ? 1px : 0px;
+    drop-shadow-color: self.active && !Theme.dark ? #0000001a : transparent;
+
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.active;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Text {
+        text: root.text;
+        color: root.active || !Theme.dark ? Theme.foreground : Theme.muted-foreground;
+        font-size: 14px;
+        font-weight: 500;
+    }
+
+    pressable := Pressable {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    Rectangle {
+        border-width: 2px;
+        border-radius: parent.border-radius;
+        border-color: Theme.ring.with-alpha(0.5);
+        visible: pressable.has-focus;
+    }
+}
+
+component SliderLegend inherits HorizontalLayout {
+    in property <string> minimum;
+    in property <string> current;
+    in property <string> maximum;
+    for entry in [
+        { text: root.minimum, alignment: TextHorizontalAlignment.left },
+        { text: root.current, alignment: TextHorizontalAlignment.center },
+        { text: root.maximum, alignment: TextHorizontalAlignment.right },
+    ]: Text {
+        text: entry.text;
+        horizontal-alignment: entry.alignment;
+        color: Theme.muted-foreground;
+        font-size: 14px;
+        horizontal-stretch: 1;
+        preferred-width: 0px;
+    }
+}
+
+component Page inherits VerticalLayout {
+    padding: 24px;
+    alignment: start;
+}
+
+component GeneralPage inherits Page {
+    in-out property <SettingsDraft> draft;
+    callback edited;
+    spacing: 32px;
+
+    property <bool> is-popup: draft.notification-type == Options.popup;
+
+    Card {
+        title: "Breaks";
+        has-switch: true;
+        switch-checked: draft.breaks-enabled;
+        switch-toggled(checked) => {
+            draft.breaks-enabled = checked;
+            root.edited();
+        }
+
+        VerticalLayout {
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 14px;
+                Field {
+                    label: "Type";
+                    Select {
+                        width: 150px;
+                        label: "Type";
+                        enabled: draft.breaks-enabled;
+                        options: Options.notification-types;
+                        current-index: draft.notification-type;
+                        selected(index) => {
+                            draft.notification-type = index;
+                            root.edited();
+                        }
+                    }
+                }
+                Field {
+                    label: "Frequency";
+                    TimeInput {
+                        label: "Frequency";
+                        enabled: draft.breaks-enabled;
+                        value: draft.break-frequency;
+                        edited(value) => {
+                            draft.break-frequency = value;
+                            root.edited();
+                        }
+                    }
+                }
+                Field {
+                    label: "Length";
+                    TimeInput {
+                        label: "Length";
+                        enabled: draft.breaks-enabled && root.is-popup;
+                        value: draft.break-length;
+                        edited(value) => {
+                            draft.break-length = value;
+                            root.edited();
+                        }
+                    }
+                }
+            }
+            Field {
+                label: "Title";
+                TextField {
+                    label: "Title";
+                    enabled: draft.breaks-enabled;
+                    text: draft.break-title;
+                    edited(text) => {
+                        draft.break-title = text;
+                        root.edited();
+                    }
+                }
+            }
+            Field {
+                label: "Message";
+                TextArea {
+                    label: "Message";
+                    enabled: draft.breaks-enabled;
+                    placeholder: "Enter your break message...";
+                    text: draft.break-message;
+                    edited(text) => {
+                        draft.break-message = text;
+                        root.edited();
+                    }
+                }
+            }
+        }
+    }
+
+    Card {
+        title: "Smart Breaks";
+        description: "Automatically detect natural breaks and reset the break timer.";
+        has-switch: true;
+        switch-checked: draft.idle-reset-enabled;
+        switch-toggled(checked) => {
+            draft.idle-reset-enabled = checked;
+            root.edited();
+        }
+
+        VerticalLayout {
+            spacing: 16px;
+            Field {
+                label: "Minimum idle time";
+                TimeInput {
+                    label: "Minimum idle time";
+                    enabled: draft.idle-reset-enabled;
+                    value: draft.idle-reset-length;
+                    edited(value) => {
+                        draft.idle-reset-length = value;
+                        root.edited();
+                    }
+                }
+            }
+            LabeledSwitch {
+                text: "Show notification when break automatically detected";
+                enabled: draft.idle-reset-enabled;
+                checked: draft.idle-reset-notification;
+                toggled(checked) => {
+                    draft.idle-reset-notification = checked;
+                    root.edited();
+                }
+            }
+        }
+    }
+
+    Card {
+        title: "Screen Lock Reset";
+        description: "Reset the break timer when your screen is locked and unlocked.";
+        has-content: false;
+        has-switch: true;
+        switch-checked: draft.reset-on-screen-lock;
+        switch-toggled(checked) => {
+            draft.reset-on-screen-lock = checked;
+            root.edited();
+        }
+    }
+
+    Card {
+        property <bool> active: draft.postpone-break-enabled && !draft.immediately-start-breaks;
+        title: "Snooze";
+        description: "Snoozing allows you to postpone breaks when busy.";
+        has-switch: true;
+        switch-checked: self.active;
+        switch-enabled: !draft.immediately-start-breaks;
+        switch-toggled(checked) => {
+            draft.postpone-break-enabled = checked;
+            root.edited();
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            Field {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                label: "Length";
+                TimeInput {
+                    label: "Snooze length";
+                    enabled: draft.postpone-break-enabled && !draft.immediately-start-breaks;
+                    value: draft.postpone-length;
+                    edited(value) => {
+                        draft.postpone-length = value;
+                        root.edited();
+                    }
+                }
+            }
+            Field {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                label: "Limit";
+                HorizontalLayout {
+                    alignment: start;
+                    Select {
+                        width: 110px;
+                        label: "Snooze limit";
+                        enabled: draft.postpone-break-enabled && !draft.immediately-start-breaks;
+                        options: Options.postpone-limits;
+                        // No limit is stored as 0.
+                        current-index: draft.postpone-limit == 0 ? Options.no-limit : Math.min(draft.postpone-limit, Options.no-limit) - 1;
+                        selected(index) => {
+                            draft.postpone-limit = index == Options.no-limit ? 0 : index + 1;
+                            root.edited();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Card {
+        title: "Skip";
+        description: "Allow skipping breaks entirely without rescheduling them.";
+        has-content: false;
+        has-switch: true;
+        switch-checked: draft.skip-break-enabled && !draft.immediately-start-breaks;
+        switch-enabled: !draft.immediately-start-breaks;
+        switch-toggled(checked) => {
+            draft.skip-break-enabled = checked;
+            root.edited();
+        }
+    }
+
+    Card {
+        title: "Advanced";
+
+        VerticalLayout {
+            spacing: 16px;
+            LabeledSwitch {
+                text: "Immediately start breaks";
+                enabled: root.is-popup;
+                checked: draft.immediately-start-breaks;
+                toggled(checked) => {
+                    draft.immediately-start-breaks = checked;
+                    root.edited();
+                }
+            }
+            LabeledSwitch {
+                text: "Allow ending break early";
+                checked: draft.end-break-enabled;
+                toggled(checked) => {
+                    draft.end-break-enabled = checked;
+                    root.edited();
+                }
+            }
+        }
+    }
+}
+
+// Lets the user choose the days to which working hours get copied.
+component CopyDaysButton inherits IconButton {
+    in property <[DayHours]> days;
+    in property <int> source-day;
+    callback copy(targets: [bool]);
+
+    property <[bool]> selection: [false, false, false, false, false, false, false];
+
+    label: "Copy to other days";
+    icon: @image-url("icons/copy.svg");
+    clicked => {
+        root.selection = [false, false, false, false, false, false, false];
+        popup.show();
+    }
+
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: 152px;
+        height: content.preferred-height;
+        close-policy: close-on-click-outside;
+
+        PopupPanel {
+            content := VerticalLayout {
+                padding: 17px;
+                Text {
+                    text: "Copy ranges to:";
+                    color: Theme.foreground;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+                Rectangle {
+                    height: 12px;
+                }
+                VerticalLayout {
+                    spacing: 8px;
+                    for day[index] in root.days: Checkbox {
+                        text: day.label;
+                        enabled: index != root.source-day;
+                        checked: index == root.source-day || root.selection[index];
+                        toggled(checked) => {
+                            root.selection[index] = checked;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 16px;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: "Apply";
+                        enabled: root.selection[0] || root.selection[1] || root.selection[2] || root.selection[3] || root.selection[4] || root.selection[5] || root.selection[6];
+                        clicked => {
+                            root.copy(root.selection);
+                            popup.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component WorkingHoursPage inherits Page {
+    in-out property <SettingsDraft> draft;
+    in property <[DayHours]> days;
+    callback edited;
+    callback set-day-enabled(day: int, enabled: bool);
+    callback set-range(day: int, index: int, range: TimeRange);
+    callback add-range(day: int);
+    callback remove-range(day: int, index: int);
+    callback copy-day(day: int, targets: [bool]);
+
+    Card {
+        title: "Working Hours";
+        description: "Only show breaks during your configured work schedule.";
+        has-switch: true;
+        switch-checked: draft.working-hours-enabled;
+        switch-enabled: draft.breaks-enabled;
+        switch-toggled(checked) => {
+            draft.working-hours-enabled = checked;
+            root.edited();
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            for day[day-index] in root.days: HorizontalLayout {
+                spacing: 16px;
+
+                VerticalLayout {
+                    width: 128px;
+                    alignment: start;
+                    HorizontalLayout {
+                        height: 38px;
+                        LabeledSwitch {
+                            text: day.label;
+                            enabled: draft.working-hours-enabled;
+                            checked: day.enabled;
+                            toggled(checked) => {
+                                root.set-day-enabled(day-index, checked);
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if day.enabled: VerticalLayout {
+                        spacing: 8px;
+                        for range[index] in day.ranges: HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            TimeInput {
+                                label: day.label + " from";
+                                show-seconds: false;
+                                enabled: draft.working-hours-enabled;
+                                value: range.from-minutes * 60;
+                                edited(value) => {
+                                    root.set-range(day-index, index, { from-minutes: value / 60, to-minutes: range.to-minutes });
+                                }
+                            }
+                            Text {
+                                text: "to";
+                                color: Theme.muted-foreground;
+                                font-size: 16px;
+                                vertical-alignment: center;
+                            }
+                            TimeInput {
+                                label: day.label + " to";
+                                show-seconds: false;
+                                enabled: draft.working-hours-enabled;
+                                value: range.to-minutes * 60;
+                                edited(value) => {
+                                    root.set-range(day-index, index, { from-minutes: range.from-minutes, to-minutes: value / 60 });
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                HorizontalLayout {
+                                    if index == 0: IconButton {
+                                        label: "Add range";
+                                        icon: @image-url("icons/plus.svg");
+                                        enabled: draft.working-hours-enabled;
+                                        clicked => {
+                                            root.add-range(day-index);
+                                        }
+                                    }
+                                    if index == 0: CopyDaysButton {
+                                        enabled: draft.working-hours-enabled;
+                                        days: root.days;
+                                        source-day: day-index;
+                                        copy(targets) => {
+                                            root.copy-day(day-index, targets);
+                                        }
+                                    }
+                                    if index > 0: IconButton {
+                                        label: "Remove range";
+                                        icon: @image-url("icons/close.svg");
+                                        enabled: draft.working-hours-enabled;
+                                        clicked => {
+                                            root.remove-range(day-index, index);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component CustomizationPage inherits Page {
+    in-out property <SettingsDraft> draft;
+    callback edited;
+    callback reset-colors;
+    callback play-sound;
+    spacing: 32px;
+
+    Rectangle {
+        background: draft.background-color;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Theme.radius-lg;
+
+        VerticalLayout {
+            padding: 17px;
+            spacing: 16px;
+            Text {
+                text: "Theme";
+                color: draft.text-color;
+                font-size: 16px;
+                font-weight: 600;
+            }
+            HorizontalLayout {
+                spacing: 24px;
+                Field {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    label: "Primary color";
+                    color: draft.text-color;
+                    HorizontalLayout {
+                        alignment: start;
+                        ColorInput {
+                            label: "Primary color";
+                            value: draft.background-color;
+                            outline: draft.text-color.with-alpha(0.3);
+                            edited(value) => {
+                                draft.background-color = value;
+                                root.edited();
+                            }
+                        }
+                    }
+                }
+                Field {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    label: "Text color";
+                    color: draft.text-color;
+                    HorizontalLayout {
+                        alignment: start;
+                        ColorInput {
+                            label: "Text color";
+                            value: draft.text-color;
+                            outline: Theme.border;
+                            edited(value) => {
+                                draft.text-color = value;
+                                root.edited();
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Reset";
+                    foreground: draft.text-color;
+                    border-color: draft.text-color.with-alpha(0.3);
+                    normal-background: draft.text-color.with-alpha(0);
+                    hover-background: draft.text-color.with-alpha(0.1);
+                    pressed-background: draft.text-color.with-alpha(0.2);
+                    clicked => {
+                        root.reset-colors();
+                    }
+                }
+            }
+        }
+    }
+
+    Card {
+        title: "Audio";
+
+        HorizontalLayout {
+            spacing: 24px;
+            Field {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                label: "Break sound";
+                HorizontalLayout {
+                    spacing: 16px;
+                    Select {
+                        horizontal-stretch: 1;
+                        label: "Break sound";
+                        options: Options.sounds;
+                        current-index: draft.sound-type;
+                        selected(index) => {
+                            draft.sound-type = index;
+                            root.edited();
+                        }
+                    }
+                    if draft.sound-type != Options.no-sound: IconButton {
+                        height: 36px;
+                        label: "Play";
+                        icon: @image-url("icons/play.svg");
+                        clicked => {
+                            root.play-sound();
+                        }
+                    }
+                }
+            }
+            Field {
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                label: "Break sound volume";
+                VerticalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    Slider {
+                        label: "Break sound volume";
+                        value: draft.sound-volume;
+                        edited(value) => {
+                            draft.sound-volume = value;
+                            root.edited();
+                        }
+                    }
+                    SliderLegend {
+                        minimum: "0%";
+                        current: Math.round(draft.sound-volume * 100) + "%";
+                        maximum: "100%";
+                    }
+                }
+            }
+        }
+    }
+
+    Card {
+        title: "Backdrop";
+        description: "Show a colored overlay behind break windows to limit distractions.";
+        has-switch: true;
+        switch-checked: draft.show-backdrop;
+        switch-enabled: draft.notification-type == Options.popup;
+        switch-toggled(checked) => {
+            draft.show-backdrop = checked;
+            root.edited();
+        }
+
+        Field {
+            label: "Opacity";
+            VerticalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 4px;
+                Slider {
+                    label: "Backdrop opacity";
+                    enabled: draft.show-backdrop;
+                    minimum: 0.2;
+                    step: 0.05;
+                    value: draft.backdrop-opacity;
+                    edited(value) => {
+                        draft.backdrop-opacity = value;
+                        root.edited();
+                    }
+                }
+                SliderLegend {
+                    minimum: "20%";
+                    current: Math.round(draft.backdrop-opacity * 100) + "%";
+                    maximum: "100%";
+                }
+            }
+        }
+    }
+}
+
+component SystemPage inherits Page {
+    in-out property <SettingsDraft> draft;
+    callback edited;
+
+    Card {
+        title: "Start at login";
+        description: "Automatically start BreakTimer when you log into your computer.";
+        has-content: false;
+        has-switch: true;
+        switch-checked: draft.auto-launch;
+        switch-toggled(checked) => {
+            draft.auto-launch = checked;
+            root.edited();
+        }
+    }
+}
+
+component WelcomeDialog inherits Rectangle {
+    callback accepted;
+    background: #00000080;
+
+    // Keeps the content below from being used.
+    TouchArea {
+        scroll-event(event) => {
+            accept
+        }
+    }
+
+    Rectangle {
+        width: 400px;
+        height: content.preferred-height;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Theme.radius-lg;
+
+        content := VerticalLayout {
+            padding: 25px;
+            spacing: 16px;
+            Text {
+                text: "BreakTimer runs in the background";
+                color: Theme.foreground;
+                font-size: 18px;
+                font-weight: 600;
+            }
+            Text {
+                text: "The app can be accessed via your system tray.";
+                color: Theme.muted-foreground;
+                font-size: 16px;
+                wrap: word-wrap;
+            }
+            PrimaryButton {
+                text: "Understood, let's go!";
+                clicked => {
+                    root.accepted();
+                }
+            }
+        }
+    }
+}
+
+component Toast inherits Rectangle {
+    in property <string> text;
+    out property <bool> active;
+
+    public function show() {
+        root.active = true;
+        timer.restart();
+    }
+
+    timer := Timer {
+        interval: 4s;
+        running: root.active;
+        triggered => {
+            root.active = false;
+        }
+    }
+
+    width: 260px;
+    height: 50px;
+    opacity: root.active ? 1 : 0;
+    animate y, opacity { duration: 300ms; easing: ease-out; }
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: Theme.radius-md;
+    drop-shadow-blur: 12px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #0000001a;
+
+    Text {
+        x: 16px;
+        text: root.text;
+        color: Theme.foreground;
+        font-size: 13px;
+        font-weight: 500;
+    }
+}
+
+export component SettingsWindow inherits Window {
+    in-out property <SettingsDraft> draft;
+    in property <[DayHours]> days;
+    in property <bool> dirty;
+    in-out property <bool> show-welcome;
+    in-out property <int> current-page;
+
+    callback edited;
+    callback save;
+    callback set-day-enabled(day: int, enabled: bool);
+    callback set-range(day: int, index: int, range: TimeRange);
+    callback add-range(day: int);
+    callback remove-range(day: int, index: int);
+    callback copy-day(day: int, targets: [bool]);
+    callback reset-colors;
+    callback play-sound;
+    callback welcome-accepted;
+
+    public function show-saved-message() {
+        toast.show();
+    }
+
+    title: "BreakTimer — Settings";
+    icon: @image-url("../assets/icon.png");
+    background: Theme.background;
+    default-font-family: Theme.font;
+    default-font-size: 14px;
+    min-width: 580px;
+    min-height: 625px;
+    preferred-width: 580px;
+    preferred-height: 625px;
+
+    VerticalLayout {
+        HorizontalLayout {
+            height: 64px;
+            padding: 14px;
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                text: "Settings";
+                color: Theme.foreground;
+                font-size: 24px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.dirty: Button {
+                text: "Save";
+                clicked => {
+                    root.save();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 16px;
+            Rectangle {
+                height: 36px;
+                border-radius: Theme.radius-lg;
+                background: Theme.muted;
+                accessible-role: tab-list;
+                HorizontalLayout {
+                    padding: 3px;
+                    for label[index] in ["General", "Working Hours", "Customization", "System"]: Tab {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        text: label;
+                        active: index == root.current-page;
+                        clicked => {
+                            root.current-page = index;
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+
+        if root.current-page == 0: ScrollView {
+            content-width: self.visible-width;
+            content-height: general-page.preferred-height;
+
+            general-page := GeneralPage {
+                width: parent.width;
+                height: self.preferred-height;
+                draft <=> root.draft;
+                edited => {
+                    root.edited();
+                }
+            }
+        }
+        if root.current-page == 1: ScrollView {
+            content-width: self.visible-width;
+            content-height: working-hours-page.preferred-height;
+
+            working-hours-page := WorkingHoursPage {
+                width: parent.width;
+                height: self.preferred-height;
+                draft <=> root.draft;
+                days: root.days;
+                edited => {
+                    root.edited();
+                }
+                set-day-enabled(day, enabled) => {
+                    root.set-day-enabled(day, enabled);
+                }
+                set-range(day, index, range) => {
+                    root.set-range(day, index, range);
+                }
+                add-range(day) => {
+                    root.add-range(day);
+                }
+                remove-range(day, index) => {
+                    root.remove-range(day, index);
+                }
+                copy-day(day, targets) => {
+                    root.copy-day(day, targets);
+                }
+            }
+        }
+        if root.current-page == 2: ScrollView {
+            content-width: self.visible-width;
+            content-height: customization-page.preferred-height;
+
+            customization-page := CustomizationPage {
+                width: parent.width;
+                height: self.preferred-height;
+                draft <=> root.draft;
+                edited => {
+                    root.edited();
+                }
+                reset-colors => {
+                    root.reset-colors();
+                }
+                play-sound => {
+                    root.play-sound();
+                }
+            }
+        }
+        if root.current-page == 3: ScrollView {
+            content-width: self.visible-width;
+            content-height: system-page.preferred-height;
+
+            system-page := SystemPage {
+                width: parent.width;
+                height: self.preferred-height;
+                draft <=> root.draft;
+                edited => {
+                    root.edited();
+                }
+            }
+        }
+    }
+
+    toast := Toast {
+        x: parent.width - self.width - 24px;
+        y: parent.height - (self.active ? self.height + 24px : 0px);
+        text: "Settings saved";
+    }
+
+    if root.show-welcome: WelcomeDialog {
+        width: 100%;
+        height: 100%;
+        accepted => {
+            root.show-welcome = false;
+            root.welcome-accepted();
+        }
+    }
+}

@@ -1,0 +1,83 @@
+import { Theme } from "theme.slint";
+import { Button } from "widgets.slint";
+
+component Link inherits Text {
+    in property <string> url;
+    text: root.url;
+    color: Theme.foreground;
+    font-size: 14px;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Platform.open-url(root.url);
+        }
+    }
+}
+
+component Paragraph inherits Text {
+    color: Theme.muted-foreground;
+    font-size: 14px;
+    wrap: word-wrap;
+}
+
+export component AboutWindow inherits Window {
+    in property <string> version;
+    callback close-clicked;
+
+    title: "About BreakTimer";
+    icon: @image-url("../assets/icon.png");
+    background: Theme.background;
+    default-font-family: Theme.font;
+    width: 420px;
+    height: content.preferred-height;
+
+    content := VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            Image {
+                source: @image-url("../assets/icon.png");
+                width: 48px;
+                height: 48px;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: "BreakTimer";
+                    color: Theme.foreground;
+                    font-size: 18px;
+                    font-weight: 600;
+                }
+                Paragraph {
+                    text: "Version " + root.version;
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            Paragraph {
+                text: "A Rust port of BreakTimer by Tom Watson:";
+            }
+            Link {
+                url: "https://breaktimer.app";
+            }
+            Link {
+                url: "https://github.com/tom-james-watson/breaktimer-app";
+            }
+        }
+        Paragraph {
+            text: "Distributed under the GPL-3.0-or-later license.";
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button {
+                text: "Close";
+                clicked => {
+                    root.close-clicked();
+                }
+            }
+        }
+    }
+}

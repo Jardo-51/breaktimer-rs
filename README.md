@@ -1,0 +1,74 @@
+# breaktimer-rs
+
+A Rust port of [BreakTimer](https://github.com/tom-james-watson/breaktimer-app),
+an app that reminds you to take regular breaks. It lives in the system tray and
+currently supports Linux with X11 (or XWayland).
+
+## Features
+
+- Breaks as a popup on all monitors, or as a simple notification
+- Snoozing, skipping and ending breaks early, each of which can be turned off
+- Working hours for each day of the week
+- Detection of natural breaks by inactivity, and by locking the screen
+- Customizable texts, colors, sounds and backdrop
+
+## Building
+
+The Rust toolchain and the system libraries come from the Nix flake:
+
+```sh
+nix develop --command cargo build --release
+```
+
+The result is `target/release/breaktimer`. It refers to libraries in the Nix
+store, so rebuild it in case they get garbage collected.
+
+## Usage
+
+```sh
+breaktimer            # start the app, or show the settings if it's running
+breaktimer settings   # show the settings
+breaktimer enable     # enable breaks
+breaktimer disable    # disable breaks
+```
+
+The settings open on the first start. Afterwards use the tray icon. GNOME only
+shows tray icons with an extension such as
+[AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/).
+Without it, use the commands above.
+
+Unless disabled in the settings, release builds start at login. The autostart
+entry points to the binary that created it, so start the app once after moving
+the binary. Debug builds never change the autostart entry.
+
+### Files
+
+| Path                                       | Content         |
+| ------------------------------------------ | --------------- |
+| `~/.config/breaktimer-rs/config.json`      | Settings        |
+| `~/.config/breaktimer-rs/logs/main.log`    | Log             |
+| `~/.config/autostart/breaktimer-rs.desktop` | Autostart entry |
+
+In case the original BreakTimer has been used before, its settings are imported
+on the first start. Its own files aren't changed. Don't run both apps at once,
+each would show its own breaks.
+
+## Development
+
+```sh
+nix develop --command cargo test
+nix develop --command cargo clippy --all-targets
+nix develop --command cargo fmt
+```
+
+- `src/breaks.rs` decides when breaks happen. It has no side effects, the time
+  and the state of the system are passed in.
+- `src/app.rs` connects the scheduler with the windows, the tray and the sounds.
+- `src/platform/` contains everything specific to an operating system. To
+  support another one, add a module next to `linux`.
+- `ui/` contains the windows, written in [Slint](https://slint.dev).
+
+## License
+
+GPL-3.0-or-later, like the original. The icon and the sounds are taken from it.
+The Inter font has [its own license](ui/fonts/LICENSE.txt).

@@ -1,0 +1,238 @@
+import { Theme } from "theme.slint";
+import { FocusRing } from "widgets.slint";
+
+// One of the numbers of a TimeInput.
+component TimeField inherits Rectangle {
+    in property <int> value;
+    in property <int> maximum;
+    in property <bool> enabled;
+    in property <string> label;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(value: int);
+    callback next;
+    callback previous;
+
+    // The last accepted text, invalid input is replaced with it.
+    property <string> accepted-text;
+
+    pure function format(value: int) -> string {
+        value < 10 ? "0" + value : "" + value
+    }
+
+    function set-text(text: string) {
+        input.text = text;
+        root.accepted-text = text;
+    }
+
+    function set(value: int) {
+        root.set-text(root.format(value));
+        input.select-all();
+        root.edited(value);
+    }
+
+    public function activate() {
+        input.focus();
+        input.select-all();
+    }
+
+    width: 24px;
+    height: 20px;
+
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.maximum;
+    accessible-enabled: root.enabled;
+    accessible-action-increment => {
+        root.edited(Math.min(root.value + 1, root.maximum));
+    }
+    accessible-action-decrement => {
+        root.edited(Math.max(root.value - 1, 0));
+    }
+
+    init => {
+        root.set-text(root.format(root.value));
+    }
+    changed value => {
+        // Don't reformat the text while the user is typing.
+        if (!input.has-focus) {
+            root.set-text(root.format(root.value));
+        }
+    }
+
+    input := TextInput {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        input-type: number;
+        color: Theme.foreground;
+        selection-background-color: Theme.ring.with-alpha(0.5);
+        selection-foreground-color: Theme.foreground;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+
+        changed has-focus => {
+            if (self.has-focus) {
+                self.select-all();
+            } else {
+                root.set-text(root.format(root.value));
+            }
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.set(root.value >= root.maximum ? 0 : root.value + 1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.set(root.value <= 0 ? root.maximum : root.value - 1);
+                return accept;
+            }
+            if (event.text == ":") {
+                root.next();
+                return accept;
+            }
+            if (event.text == Key.Backspace && self.text == "") {
+                root.previous();
+                return accept;
+            }
+            reject
+        }
+
+        edited => {
+            if (self.text.character-count > 2 || (self.text != "" && !self.text.is-float())) {
+                self.text = root.accepted-text;
+                return;
+            }
+            root.accepted-text = self.text;
+            root.edited(self.text == "" ? 0 : clamp(self.text.to-float(), 0, root.maximum));
+            if (self.text.character-count == 2) {
+                root.next();
+            }
+        }
+    }
+
+    // The first click selects the number, so that typing replaces it.
+    if !input.has-focus: TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: text;
+        clicked => {
+            root.activate();
+        }
+    }
+}
+
+component Unit inherits Text {
+    color: Theme.muted-foreground;
+    font-size: 12px;
+    vertical-alignment: center;
+}
+
+component Separator inherits HorizontalLayout {
+    padding-left: 4px;
+    padding-right: 4px;
+    Text {
+        text: ":";
+        color: Theme.muted-foreground;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+}
+
+// Input for a time or a duration of less than a day.
+export component TimeInput inherits HorizontalLayout {
+    in property <int> value; // in seconds
+    in property <bool> show-seconds: true;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback edited(value: int);
+
+    function update(hours: int, minutes: int, seconds: int) {
+        root.edited(hours * 3600 + minutes * 60 + (root.show-seconds ? seconds : 0));
+    }
+
+    alignment: start;
+
+    Rectangle {
+        property <bool> has-focus: hours.has-focus || minutes.has-focus || seconds.has-focus;
+        height: 38px;
+        border-width: 1px;
+        border-color: self.has-focus ? Theme.ring : Theme.input;
+        border-radius: Theme.radius-md;
+        background: Theme.input-background;
+        opacity: root.enabled ? 1 : 0.5;
+
+        FocusRing {
+            active: parent.has-focus;
+            radius: Theme.radius-md;
+        }
+
+        HorizontalLayout {
+            padding: 9px;
+            padding-left: 11px;
+            padding-right: 11px;
+
+            hours := TimeField {
+                label: root.label + " (hours)";
+                value: Math.floor(root.value / 3600);
+                maximum: 23;
+                enabled: root.enabled;
+                edited(value) => {
+                    root.update(value, minutes.value, seconds.value);
+                }
+                next => {
+                    minutes.activate();
+                }
+            }
+            Unit {
+                text: "h";
+            }
+
+            Separator { }
+
+            minutes := TimeField {
+                label: root.label + " (minutes)";
+                value: Math.mod(Math.floor(root.value / 60), 60);
+                maximum: 59;
+                enabled: root.enabled;
+                edited(value) => {
+                    root.update(hours.value, value, seconds.value);
+                }
+                next => {
+                    if (root.show-seconds) {
+                        seconds.activate();
+                    }
+                }
+                previous => {
+                    hours.activate();
+                }
+            }
+            Unit {
+                text: "m";
+            }
+
+            if root.show-seconds: Separator { }
+
+            seconds := TimeField {
+                label: root.label + " (seconds)";
+                width: root.show-seconds ? 24px : 0px;
+                visible: root.show-seconds;
+                value: Math.mod(root.value, 60);
+                maximum: 59;
+                enabled: root.enabled && root.show-seconds;
+                edited(value) => {
+                    root.update(hours.value, minutes.value, value);
+                }
+                previous => {
+                    minutes.activate();
+                }
+            }
+            if root.show-seconds: Unit {
+                text: "s";
+            }
+        }
+    }
+}
