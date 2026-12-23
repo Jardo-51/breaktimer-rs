@@ -2,8 +2,9 @@
 
 use std::cell::Cell;
 
-use slint::Color;
+use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::WindowAttributes;
+use slint::{Color, ComponentHandle, PlatformError};
 
 use crate::platform;
 use crate::settings::{format_hex_color, parse_hex_color};
@@ -32,6 +33,15 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     } else {
         attributes
     }
+}
+
+/// Shows a window, or brings it to the front if it's already visible.
+pub fn show_in_front(component: &impl ComponentHandle) -> Result<(), PlatformError> {
+    component.show()?;
+    let window = component.window();
+    window.set_minimized(false);
+    window.with_winit_window(|window| window.focus_window());
+    Ok(())
 }
 
 /// Returns `fallback` if the text isn't a valid color.

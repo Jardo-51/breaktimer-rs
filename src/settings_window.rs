@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use slint::winit_030::WinitWindowAccessor;
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, PlatformError, VecModel};
 
 use crate::settings::{
@@ -63,12 +62,7 @@ impl SettingsWindow {
 
     /// Shows the window, or brings it to the front if it's already visible.
     pub fn show(&self) -> Result<(), PlatformError> {
-        self.window.show()?;
-        self.window.window().set_minimized(false);
-        self.window
-            .window()
-            .with_winit_window(|window| window.focus_window());
-        Ok(())
+        ui::show_in_front(&self.window)
     }
 
     /// Takes over a change of the settings that was made elsewhere.

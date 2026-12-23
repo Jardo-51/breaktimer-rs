@@ -19,7 +19,7 @@ use crate::settings_window::{SettingsEvent, SettingsWindow};
 use crate::sound::{self, Moment};
 use crate::store::Store;
 use crate::tray_menu::{self, MenuEntry, TrayState};
-use crate::ui::AboutWindow;
+use crate::ui::{self, AboutWindow};
 
 pub struct App {
     store: RefCell<Store>,
@@ -353,7 +353,7 @@ impl App {
 
     fn show_about(self: &Rc<Self>) -> Result<(), PlatformError> {
         if let Some(window) = &*self.about_window.borrow() {
-            return window.show();
+            return ui::show_in_front(window);
         }
         let window = AboutWindow::new()?;
         window.set_version(env!("CARGO_PKG_VERSION").into());
