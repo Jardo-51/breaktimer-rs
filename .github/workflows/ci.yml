@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new run for a pull request cancels the previous one. Other runs each get
+  # their own group, so that every push to main gets a result.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    # Runs every step in the dev shell, which provides the Rust toolchain.
+    shell: nix develop --command bash -eo pipefail {0}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@v32
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cmd-format: nix develop --command {0}
+          # Build artifacts refer to libraries in the Nix store, whose paths
+          # change together with the flake.
+          key: ${{ hashFiles('flake.nix', 'flake.lock') }}
+          # Pull requests reuse the cache of main instead of saving their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
