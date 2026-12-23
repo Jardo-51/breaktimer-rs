@@ -134,7 +134,6 @@ impl Scheduler {
                 );
             }
             Postpone::Skip => {
-                self.postponed_count = 0;
                 log::info!("Break skipped");
                 self.schedule_next_break(now, settings, &mut actions);
             }
@@ -164,7 +163,6 @@ impl Scheduler {
             return actions;
         }
         if self.break_time.is_none_or(|time| time <= now) {
-            self.postponed_count = 0;
             self.schedule_next_break(now, settings, &mut actions);
         }
         actions
@@ -256,7 +254,6 @@ impl Scheduler {
             && !self.having_break
         {
             log::info!("Break timer reset [screen unlocked]");
-            self.postponed_count = 0;
             self.away_silently |= self.idle_start.take().is_some();
             self.schedule_next_break(now, settings, actions);
         }
@@ -315,7 +312,9 @@ impl Scheduler {
         }
     }
 
+    /// Schedules a regular break, which can be snoozed as often as allowed.
     fn schedule_next_break(&mut self, now: Time, settings: &Settings, actions: &mut Vec<Action>) {
+        self.postponed_count = 0;
         self.schedule_in(now, settings.break_frequency_seconds, actions, settings);
     }
 
@@ -579,6 +578,25 @@ mod tests {
         assert_eq!(sim.scheduler.restart(sim.now, &sim.settings), []);
         assert_eq!(sim.run(50, ACTIVE), []);
         sim.end_popup();
+        assert_eq!(sim.seconds_left(), Some(1000));
+        assert!(sim.scheduler.can_snooze(&sim.settings));
+    }
+
+    #[test]
+    fn restarting_while_snoozed_schedules_a_regular_break() {
+        let mut sim = Simulation::new(Settings {
+            postpone_limit: 1,
+            ..settings()
+        });
+        sim.run(1001, ACTIVE);
+        let actions = sim
+            .scheduler
+            .postpone_break(sim.now, &sim.settings, Postpone::Snooze);
+        assert_eq!(actions, []);
+        sim.end_popup();
+        assert!(!sim.scheduler.can_snooze(&sim.settings));
+
+        assert_eq!(sim.scheduler.restart(sim.now, &sim.settings), []);
         assert_eq!(sim.seconds_left(), Some(1000));
         assert!(sim.scheduler.can_snooze(&sim.settings));
     }
