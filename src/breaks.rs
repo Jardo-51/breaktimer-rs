@@ -280,6 +280,11 @@ impl Scheduler {
             self.break_time = None;
             self.away_silently = true;
         } else if since_last_tick > idle_reset(settings) && settings.breaks_enabled {
+            if self.having_break {
+                // The next break gets scheduled when this one ends.
+                self.away_silently = true;
+                return;
+            }
             if self.idle_start.is_none() {
                 self.lock_start = None;
                 self.idle_start = self.last_tick;
@@ -759,6 +764,20 @@ mod tests {
             }]
         );
         assert_eq!(sim.seconds_left(), Some(1000));
+    }
+
+    #[test]
+    fn next_break_counts_from_the_end_of_a_break_interrupted_by_sleep() {
+        for sleep in [400, 20_000] {
+            let mut sim = Simulation::new(settings());
+            sim.run(1001, ACTIVE);
+            sim.sleep(sleep);
+            assert_eq!(sim.run(50, ACTIVE), []);
+            assert!(sim.scheduler.is_having_break());
+            sim.end_popup();
+            assert_eq!(sim.seconds_left(), Some(1000));
+            assert_eq!(sim.seconds_since_last_break(), 0);
+        }
     }
 
     #[test]
