@@ -79,11 +79,16 @@ impl Store {
     }
 
     /// `disable_end_time` is when breaks get enabled again. Both are written
-    /// at once, so that the config is always consistent.
-    pub fn set_settings(&mut self, settings: Settings, disable_end_time: Option<DateTime<Local>>) {
+    /// at once, so that the config is always consistent. Returns whether that
+    /// worked.
+    pub fn set_settings(
+        &mut self,
+        settings: Settings,
+        disable_end_time: Option<DateTime<Local>>,
+    ) -> bool {
         self.data.settings = settings;
         self.data.disable_end_time = disable_end_time.map(|time| time.timestamp_millis());
-        self.save();
+        self.save()
     }
 
     pub fn is_app_initialized(&self) -> bool {
@@ -102,10 +107,11 @@ impl Store {
             .map(|time| time.with_timezone(&Local))
     }
 
-    pub fn save(&self) {
-        if let Err(error) = write_json(&self.path, &self.data) {
-            log::error!("Failed to write {}: {error}", self.path.display());
-        }
+    /// Returns whether the config could be written. Errors are logged.
+    pub fn save(&self) -> bool {
+        write_json(&self.path, &self.data)
+            .inspect_err(|error| log::error!("Failed to write {}: {error}", self.path.display()))
+            .is_ok()
     }
 }
 
@@ -387,6 +393,18 @@ mod tests {
         assert_eq!(settings.break_title, "Pause");
         assert_eq!(settings.sound_type, SoundType::Gong);
         assert_eq!(settings.break_length_seconds, 120);
+    }
+
+    #[test]
+    fn failure_to_save_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let config_dir = dir.path().join("new");
+        let mut store = Store::load(&config_dir, &dir.path().join("old"));
+        fs::write(&config_dir, "not a directory").unwrap();
+        assert!(!store.set_settings(Settings::default(), None));
+
+        fs::remove_file(&config_dir).unwrap();
+        assert!(store.set_settings(Settings::default(), None));
     }
 
     #[test]

@@ -197,15 +197,17 @@ impl App {
         self.apply_settings(settings, disable_end_time);
     }
 
+    /// Returns whether the settings could be saved. They apply in any case.
     fn apply_settings(
         self: &Rc<Self>,
         settings: Settings,
         disable_end_time: Option<DateTime<Local>>,
-    ) {
+    ) -> bool {
         let previous = self.settings();
         let enabled = settings.breaks_enabled;
         let was_enabled = previous.breaks_enabled;
-        self.store
+        let saved = self
+            .store
             .borrow_mut()
             .set_settings(settings, disable_end_time);
 
@@ -227,6 +229,7 @@ impl App {
             }
         }
         self.restart_schedule();
+        saved
     }
 
     fn apply_autostart(&self) {
@@ -330,7 +333,10 @@ impl App {
                         .disable_end_time()
                         .filter(|_| settings.breaks_enabled == store.settings().breaks_enabled)
                 };
-                self.apply_settings(*settings, disable_end_time);
+                let saved = self.apply_settings(*settings, disable_end_time);
+                if let Some(window) = &*self.settings_window.borrow() {
+                    window.finish_save(saved);
+                }
                 self.update_tray();
             }
             SettingsEvent::PlaySound(sound, volume) => {

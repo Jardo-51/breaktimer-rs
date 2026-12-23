@@ -23,6 +23,7 @@ const SOUND_TYPES: [SoundType; 6] = [
 ];
 
 pub enum SettingsEvent {
+    /// Has to be answered with [`SettingsWindow::finish_save`].
     Save(Box<Settings>),
     PlaySound(SoundType, f32),
     WelcomeAccepted,
@@ -77,6 +78,19 @@ impl SettingsWindow {
         let mut draft = self.window.get_draft();
         draft.breaks_enabled = enabled;
         self.window.set_draft(draft);
+    }
+
+    /// Tells the user whether the settings could be saved. If not, they can be
+    /// saved again.
+    pub fn finish_save(&self, success: bool) {
+        if success {
+            *self.saved.borrow_mut() = self.draft.borrow().clone();
+            self.update_dirty();
+            self.window.invoke_show_message("Settings saved".into());
+        } else {
+            self.window
+                .invoke_show_message("Failed to save the settings".into());
+        }
     }
 
     fn connect(self: &Rc<Self>, on_event: Rc<dyn Fn(SettingsEvent)>) {
@@ -146,9 +160,6 @@ impl SettingsWindow {
         let events = on_event.clone();
         window.on_save(handler!(|this| {
             let settings = this.draft.borrow().clone();
-            *this.saved.borrow_mut() = settings.clone();
-            this.update_dirty();
-            this.window.invoke_show_saved_message();
             events(SettingsEvent::Save(Box::new(settings)));
         }));
         let events = on_event.clone();

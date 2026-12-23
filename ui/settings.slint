@@ -752,10 +752,11 @@ component WelcomeDialog inherits Rectangle {
 }
 
 component Toast inherits Rectangle {
-    in property <string> text;
+    property <string> text;
     out property <bool> active;
 
-    public function show() {
+    public function show(text: string) {
+        root.text = text;
         root.active = true;
         timer.restart();
     }
@@ -807,8 +808,8 @@ export component SettingsWindow inherits Window {
     callback play-sound;
     callback welcome-accepted;
 
-    public function show-saved-message() {
-        toast.show();
+    public function show-message(text: string) {
+        toast.show(text);
     }
 
     title: "BreakTimer RS — Settings";
@@ -951,7 +952,6 @@ export component SettingsWindow inherits Window {
     toast := Toast {
         x: parent.width - self.width - 24px;
         y: parent.height - (self.active ? self.height + 24px : 0px);
-        text: "Settings saved";
     }
 
     if root.show-welcome: WelcomeDialog {
