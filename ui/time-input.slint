@@ -45,10 +45,14 @@ component TimeField inherits Rectangle {
     accessible-value-maximum: root.maximum;
     accessible-enabled: root.enabled;
     accessible-action-increment => {
-        root.edited(Math.min(root.value + 1, root.maximum));
+        if (root.enabled) {
+            root.edited(Math.min(root.value + 1, root.maximum));
+        }
     }
     accessible-action-decrement => {
-        root.edited(Math.max(root.value - 1, 0));
+        if (root.enabled) {
+            root.edited(Math.max(root.value - 1, 0));
+        }
     }
 
     init => {

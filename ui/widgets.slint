@@ -70,7 +70,9 @@ export component Button inherits Rectangle {
     accessible-label: root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => {
-        root.clicked();
+        if (root.enabled) {
+            root.clicked();
+        }
     }
 
     HorizontalLayout {
@@ -151,7 +153,9 @@ export component Switch inherits Rectangle {
     accessible-checked: root.checked;
     accessible-enabled: root.enabled;
     accessible-action-default => {
-        root.toggled(!root.checked);
+        if (root.enabled) {
+            root.toggled(!root.checked);
+        }
     }
 
     Rectangle {
@@ -218,7 +222,9 @@ export component Checkbox inherits HorizontalLayout {
     accessible-checked: root.checked;
     accessible-enabled: root.enabled;
     accessible-action-default => {
-        root.toggled(!root.checked);
+        if (root.enabled) {
+            root.toggled(!root.checked);
+        }
     }
 
     box := Rectangle {
@@ -303,10 +309,14 @@ export component Slider inherits Rectangle {
     accessible-value-maximum: root.maximum;
     accessible-value-step: root.step;
     accessible-action-increment => {
-        root.set(root.value + root.step);
+        if (root.enabled) {
+            root.set(root.value + root.step);
+        }
     }
     accessible-action-decrement => {
-        root.set(root.value - root.step);
+        if (root.enabled) {
+            root.set(root.value - root.step);
+        }
     }
 
     Rectangle {
@@ -401,7 +411,9 @@ export component Select inherits Rectangle {
     accessible-expandable: true;
     accessible-expanded: popup.is-open;
     accessible-action-expand => {
-        popup.show();
+        if (root.enabled) {
+            popup.show();
+        }
     }
 
     HorizontalLayout {
@@ -530,8 +542,10 @@ export component TextField inherits Rectangle {
     accessible-value: root.text;
     accessible-enabled: root.enabled;
     accessible-action-set-value(value) => {
-        input.text = value;
-        root.edited(value);
+        if (root.enabled) {
+            input.text = value;
+            root.edited(value);
+        }
     }
 
     FocusRing {
@@ -590,8 +604,10 @@ export component TextArea inherits Rectangle {
     accessible-value: root.text;
     accessible-enabled: root.enabled;
     accessible-action-set-value(value) => {
-        input.text = value;
-        root.edited(value);
+        if (root.enabled) {
+            input.text = value;
+            root.edited(value);
+        }
     }
 
     FocusRing {
