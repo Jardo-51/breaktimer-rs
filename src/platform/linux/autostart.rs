@@ -20,8 +20,8 @@ pub fn set_enabled(enabled: bool) -> io::Result<()> {
     }
 }
 
-/// Updates the path of the binary in an existing entry, in case it was moved.
-/// Everything else is kept, because desktops can store their own values there.
+/// Updates the path of the binary in an existing entry if it was moved.
+/// Everything else is kept, because users and desktops can change the entry.
 pub fn refresh() -> io::Result<()> {
     refresh_file(&autostart_dir().join(FILE_NAME), &env::current_exe()?)
 }
@@ -32,12 +32,20 @@ fn refresh_file(path: &Path, executable: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    let new_line = exec_line(executable);
     let mut lines: Vec<&str> = content.lines().collect();
-    match lines.iter_mut().find(|line| line.starts_with("Exec=")) {
-        Some(line) if *line != new_line => *line = &new_line,
-        _ => return Ok(()),
+    let Some(line) = lines.iter_mut().find(|line| line.starts_with("Exec=")) else {
+        return Ok(());
+    };
+    let Some((program, arguments)) = split_program(&line["Exec=".len()..]) else {
+        return Ok(());
+    };
+    let program = Path::new(&program);
+    // Other commands are looked up in PATH, they don't refer to a moved binary.
+    if !program.is_absolute() || program.try_exists()? {
+        return Ok(());
     }
+    let new_line = exec_line(executable) + arguments;
+    *line = &new_line;
     fs::write(path, lines.join("\n") + "\n")
 }
 
@@ -77,9 +85,87 @@ fn quote(argument: &str) -> String {
     quoted
 }
 
+/// Splits the value of the `Exec` key into the unquoted program and the rest,
+/// which stays as it is. Returns `None` if the value is invalid.
+fn split_program(command: &str) -> Option<(String, &str)> {
+    let command = command.trim_start();
+    let quoted = command.starts_with('"');
+    let mut program = String::new();
+    let mut chars = command.char_indices().skip(quoted.into()).peekable();
+    while let Some((index, c)) = chars.next() {
+        match c {
+            '"' if quoted => return Some((program, &command[index + 1..])),
+            c if c.is_whitespace() && !quoted => return Some((program, &command[index..])),
+            '\\' => {
+                let mut count = 1;
+                while chars.next_if(|(_, c)| *c == '\\').is_some() {
+                    count += 1;
+                }
+                // See `quote` for the number of backslashes.
+                program.extend(std::iter::repeat_n('\\', count / 4));
+                if count % 4 != 0 {
+                    program.push(chars.next()?.1);
+                }
+            }
+            '%' => {
+                chars.next_if(|(_, c)| *c == '%')?;
+                program.push('%');
+            }
+            c => program.push(c),
+        }
+    }
+    (!quoted && !program.is_empty()).then_some((program, ""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Returns the entry after a refresh, with the given value of `Exec`.
+    fn refreshed(command: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        fs::write(&path, format!("[Desktop Entry]\nExec={command}\nX=1\n")).unwrap();
+        refresh_file(&path, Path::new("/new/breaktimer")).unwrap();
+        let content = fs::read_to_string(&path).unwrap();
+        let command = content
+            .strip_prefix("[Desktop Entry]\nExec=")
+            .and_then(|rest| rest.strip_suffix("\nX=1\n"));
+        command.unwrap().to_owned()
+    }
+
+    #[test]
+    fn only_a_missing_binary_is_replaced() {
+        assert_eq!(refreshed("\"/old/breaktimer\""), "\"/new/breaktimer\"");
+        assert_eq!(
+            refreshed("/old/breaktimer --flag \"a b\""),
+            "\"/new/breaktimer\" --flag \"a b\""
+        );
+
+        let existing = tempfile::NamedTempFile::new().unwrap();
+        let existing = quote(&existing.path().to_string_lossy());
+        for command in [
+            existing.as_str(),
+            "sh -c \"sleep 20; exec /old/breaktimer\"",
+            "breaktimer",
+            "\"/unclosed",
+            "",
+        ] {
+            assert_eq!(refreshed(command), command);
+        }
+    }
+
+    #[test]
+    fn quoting_is_reversible() {
+        for path in [
+            "/opt/my apps/100%/break$timer",
+            r"/a\b\\c/\$`d`",
+            "/a\"b\"/č",
+        ] {
+            let command = quote(path) + " --flag";
+            assert_eq!(split_program(&command), Some((path.into(), " --flag")));
+        }
+    }
 
     #[test]
     fn executable_is_quoted() {
