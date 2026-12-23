@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, PlatformError, VecModel};
@@ -34,6 +34,9 @@ pub struct SettingsWindow {
     days: Rc<VecModel<DayHours>>,
     saved: RefCell<Settings>,
     draft: RefCell<Settings>,
+    /// The app then uses settings that it would lose when it quits, so saving
+    /// has to stay possible even if the user takes the changes back.
+    save_failed: Cell<bool>,
 }
 
 impl SettingsWindow {
@@ -55,6 +58,7 @@ impl SettingsWindow {
             days,
             saved: RefCell::new(settings.clone()),
             draft: RefCell::new(settings),
+            save_failed: Cell::new(false),
         });
         this.connect(Rc::new(on_event));
         Ok(this)
@@ -77,6 +81,7 @@ impl SettingsWindow {
     /// Tells the user whether the settings could be saved. If not, they can be
     /// saved again.
     pub fn finish_save(&self, success: bool) {
+        self.save_failed.set(!success);
         if success {
             *self.saved.borrow_mut() = self.draft.borrow().clone();
             self.update_dirty();
@@ -210,7 +215,7 @@ impl SettingsWindow {
     }
 
     fn update_dirty(&self) {
-        let dirty = *self.draft.borrow() != *self.saved.borrow();
+        let dirty = self.save_failed.get() || *self.draft.borrow() != *self.saved.borrow();
         self.window.set_dirty(dirty);
     }
 }
