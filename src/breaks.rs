@@ -89,11 +89,12 @@ impl Scheduler {
         settings.postpone_limit == 0 || self.postponed_count < settings.postpone_limit
     }
 
-    /// Starts over with a new break period, unless breaks are disabled.
+    /// Starts over with a new break period, unless breaks are disabled. During
+    /// a break nothing changes, [`Self::end_popup_break`] schedules the next one.
     #[must_use]
     pub fn restart(&mut self, now: Time, settings: &Settings) -> Vec<Action> {
         let mut actions = Vec::new();
-        if settings.breaks_enabled {
+        if settings.breaks_enabled && !self.having_break {
             self.schedule_next_break(now, settings, &mut actions);
         }
         actions
@@ -547,6 +548,27 @@ mod tests {
         assert_eq!(sim.run(61, ACTIVE), [POPUP]);
         assert!(!sim.scheduler.can_snooze(&sim.settings));
         sim.end_popup();
+        assert!(sim.scheduler.can_snooze(&sim.settings));
+    }
+
+    #[test]
+    fn restarting_during_a_break_keeps_the_next_one_regular() {
+        let mut sim = Simulation::new(Settings {
+            postpone_limit: 1,
+            ..settings()
+        });
+        sim.run(1001, ACTIVE);
+        let actions = sim
+            .scheduler
+            .postpone_break(sim.now, &sim.settings, Postpone::Snooze);
+        assert_eq!(actions, []);
+        sim.end_popup();
+        assert_eq!(sim.run(61, ACTIVE), [POPUP]);
+
+        assert_eq!(sim.scheduler.restart(sim.now, &sim.settings), []);
+        assert_eq!(sim.run(50, ACTIVE), []);
+        sim.end_popup();
+        assert_eq!(sim.seconds_left(), Some(1000));
         assert!(sim.scheduler.can_snooze(&sim.settings));
     }
 
