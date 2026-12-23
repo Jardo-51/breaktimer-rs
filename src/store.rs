@@ -126,8 +126,14 @@ fn import_legacy(path: &Path) -> Data {
     match read_json(path) {
         Ok(Some(value)) => {
             log::info!("Importing settings from {}", path.display());
+            let legacy = Data::from_json(value);
             Data {
-                settings: Data::from_json(value).settings,
+                // Without it, breaks that were only disabled temporarily would
+                // stay disabled.
+                disable_end_time: legacy
+                    .disable_end_time
+                    .filter(|_| !legacy.settings.breaks_enabled),
+                settings: legacy.settings,
                 ..Data::default()
             }
         }
@@ -325,6 +331,24 @@ mod tests {
         assert!(!store.is_app_initialized());
         assert_eq!(store.disable_end_time(), None);
         assert_eq!(fs::read_to_string(legacy.join(FILE_NAME)).unwrap(), content);
+    }
+
+    #[test]
+    fn temporarily_disabled_breaks_are_imported_with_their_end_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let content = json!({
+            "settings": { "breaksEnabled": false },
+            "settingsVersion": 2,
+            "disableEndTime": 1_750_000_000_000_i64,
+        });
+        fs::write(dir.path().join(FILE_NAME), content.to_string()).unwrap();
+
+        let store = Store::load(&dir.path().join("new"), dir.path());
+        assert!(!store.settings().breaks_enabled);
+        assert_eq!(
+            store.disable_end_time().unwrap().timestamp_millis(),
+            1_750_000_000_000
+        );
     }
 
     #[test]
