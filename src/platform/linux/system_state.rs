@@ -10,7 +10,6 @@ use x11rb::connection::Connection as _;
 use x11rb::protocol::screensaver::ConnectionExt;
 use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::{Connection, MessageIterator, Proxy, connection, proxy};
-use zbus::message::Type;
 use zbus::proxy::CacheProperties;
 
 use crate::breaks::SystemState;
@@ -92,9 +91,12 @@ fn watch_idle_time(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
 /// Determines the lock state as tracked by logind, which desktops keep up to
 /// date.
 fn watch_screen_lock(update: &dyn Fn(bool)) -> Result<Infallible, Error> {
-    let connection: Connection = connection::Builder::system()?
-        .method_timeout(DBUS_TIMEOUT)
-        .build()?;
+    let connect = || -> zbus::Result<Connection> {
+        connection::Builder::system()?
+            .method_timeout(DBUS_TIMEOUT)
+            .build()
+    };
+    let connection = connect()?;
     // "auto" is the session of the caller. It falls back to the graphical
     // session of the user for processes started by the service manager.
     let session: Proxy = proxy::Builder::new(&connection)
@@ -105,21 +107,17 @@ fn watch_screen_lock(update: &dyn Fn(bool)) -> Result<Infallible, Error> {
         .cache_properties(CacheProperties::No)
         .build()?;
 
-    // Has to be set up before reading the state, to not miss any change.
-    let mut messages = MessageIterator::from(&connection);
-    let bus = DBusProxy::new(&connection)?;
+    // The signals have their own connection, because unread ones can block the
+    // replies. Has to be set up before reading the state, to not miss any change.
+    let signal_connection = connect()?;
+    let bus = DBusProxy::new(&signal_connection)?;
     for rule in LOCK_SIGNALS {
         bus.add_match_rule(rule.try_into()?)?;
     }
+    let mut signals = MessageIterator::from(&signal_connection);
 
     loop {
         update(session.get_property("LockedHint")?);
-        // The iterator also returns the replies to the calls above.
-        while messages
-            .next()
-            .ok_or("the connection was closed")??
-            .message_type()
-            != Type::Signal
-        {}
+        signals.next().ok_or("the connection was closed")??;
     }
 }
