@@ -30,7 +30,7 @@ the selected branch or tag, unless a different one is entered. The result is
 attached to the workflow run. It needs glibc 2.39 or newer.
 
 Make the downloaded file executable before starting it. The commands below also
-work with it, for example `./breaktimer-rs-*.AppImage settings`.
+work with it, for example `./breaktimer-rs-<version>.AppImage settings`.
 
 ## Usage
 
