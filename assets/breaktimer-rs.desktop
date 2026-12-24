@@ -6,4 +6,5 @@ Exec=breaktimer
 Icon=breaktimer-rs
 Categories=Utility;
 StartupNotify=false
+StartupWMClass=BreakTimer RS
 Terminal=false
