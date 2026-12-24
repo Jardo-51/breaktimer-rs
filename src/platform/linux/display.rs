@@ -1,6 +1,12 @@
+use std::ptr;
+
 use slint::winit_030::winit;
+use winit::event_loop::{ActiveEventLoop, DeviceEvents};
 use winit::platform::x11::WindowAttributesExtX11;
+use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use winit::window::WindowAttributes;
+use x11_dl::xinput2::{XIAllMasterDevices, XIEventMask, XInput2};
+use x11_dl::xlib::Xlib;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt;
 
@@ -46,4 +52,32 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
 /// focus. The window manager doesn't get to control such windows at all.
 pub fn overlay_window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     attributes.with_override_redirect(true).with_active(false)
+}
+
+/// Stops the app from being woken up by all mouse and keyboard input on the
+/// whole desktop. Windows still get their own input.
+pub fn ignore_device_events(event_loop: &ActiveEventLoop) -> Result<(), Error> {
+    // This only takes effect once a window gains or loses the focus. Until then
+    // winit keeps the events selected that it selects when it starts.
+    event_loop.listen_device_events(DeviceEvents::Never);
+
+    let RawDisplayHandle::Xlib(handle) = event_loop.display_handle()?.as_raw() else {
+        return Ok(());
+    };
+    let display = handle.display.ok_or("the display is unknown")?.as_ptr();
+    let xlib = Xlib::open()?;
+    let xinput = XInput2::open()?;
+    let mut mask = XIEventMask {
+        deviceid: XIAllMasterDevices,
+        mask_len: 0,
+        mask: ptr::null_mut(),
+    };
+    // SAFETY: The display stays open while the event loop exists. An empty mask
+    // is allowed to be null, and it's only read during the call.
+    unsafe {
+        let root = (xlib.XDefaultRootWindow)(display.cast());
+        (xinput.XISelectEvents)(display.cast(), root, &mut mask, 1);
+        (xlib.XFlush)(display.cast());
+    }
+    Ok(())
 }
