@@ -39,16 +39,16 @@ fn executable() -> io::Result<PathBuf> {
 /// Inside of an AppImage, the binary is in a directory that only exists while
 /// the app is running. `APPIMAGE` refers to the file that contains it. The
 /// variables are inherited, so they can also belong to a different app that
-/// started this one.
+/// started this one. The path of the binary has its symlinks resolved, `APPDIR`
+/// doesn't.
 fn resolve_appimage(
     binary: PathBuf,
     appimage: Option<OsString>,
     app_dir: Option<OsString>,
 ) -> PathBuf {
+    let app_dir = app_dir.and_then(|dir| fs::canonicalize(dir).ok());
     match (appimage, app_dir) {
-        (Some(appimage), Some(app_dir)) if !app_dir.is_empty() && binary.starts_with(&app_dir) => {
-            appimage.into()
-        }
+        (Some(appimage), Some(app_dir)) if binary.starts_with(&app_dir) => appimage.into(),
         _ => binary,
     }
 }
@@ -163,26 +163,35 @@ mod tests {
 
     #[test]
     fn appimage_is_used_only_for_its_own_binary() {
-        let resolve = |binary: &str, appimage: Option<&str>, app_dir: Option<&str>| {
+        let resolve = |binary: &Path, appimage: Option<&str>, app_dir: Option<&Path>| {
             resolve_appimage(
                 binary.into(),
                 appimage.map(Into::into),
                 app_dir.map(Into::into),
             )
         };
+        let dir = tempfile::tempdir().unwrap();
+        let mount = fs::canonicalize(dir.path()).unwrap().join("mount");
+        fs::create_dir(&mount).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&mount, &link).unwrap();
+
         let appimage = Some("/apps/breaktimer.AppImage");
-        let mounted = "/tmp/.mount_a/usr/bin/breaktimer";
-        assert_eq!(
-            resolve(mounted, appimage, Some("/tmp/.mount_a")),
-            Path::new("/apps/breaktimer.AppImage")
-        );
+        let mounted = &*mount.join("usr/bin/breaktimer");
+        for app_dir in [&mount, &link] {
+            assert_eq!(
+                resolve(mounted, appimage, Some(app_dir)),
+                Path::new("/apps/breaktimer.AppImage")
+            );
+        }
+        let other = Path::new("/opt/breaktimer");
         for (binary, appimage, app_dir) in [
-            ("/opt/breaktimer", appimage, Some("/tmp/.mount_a")),
-            ("/opt/breaktimer", appimage, Some("")),
-            ("/opt/breaktimer", appimage, None),
-            (mounted, None, Some("/tmp/.mount_a")),
+            (other, appimage, Some(&*mount)),
+            (other, appimage, Some(Path::new(""))),
+            (other, appimage, None),
+            (mounted, None, Some(&*mount)),
         ] {
-            assert_eq!(resolve(binary, appimage, app_dir), Path::new(binary));
+            assert_eq!(resolve(binary, appimage, app_dir), binary);
         }
     }
 
