@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=BreakTimer RS
+Comment=Manage periodic breaks
+Exec=breaktimer
+Icon=breaktimer-rs
+Categories=Utility;
+StartupNotify=false
+Terminal=false
