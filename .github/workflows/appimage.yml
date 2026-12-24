@@ -61,7 +61,8 @@ jobs:
         run: |
           version=$(cargo pkgid | sed 's/.*[#@]//')
           export LDAI_RUNTIME_FILE="$RUNNER_TEMP/runtime"
-          export LDAI_OUTPUT="breaktimer-rs-$version-x86_64.AppImage"
+          commit=$(git rev-parse --short HEAD)
+          export LDAI_OUTPUT="breaktimer-rs-$version-$commit-x86_64.AppImage"
 
           # The windowing code loads these with dlopen, so linuxdeploy can't
           # detect them.
