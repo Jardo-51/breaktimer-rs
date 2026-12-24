@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 use super::dirs::autostart_dir;
@@ -11,7 +12,7 @@ pub fn set_enabled(enabled: bool) -> io::Result<()> {
     let path = dir.join(FILE_NAME);
     if enabled {
         fs::create_dir_all(&dir)?;
-        fs::write(path, desktop_entry(&env::current_exe()?))
+        fs::write(path, desktop_entry(&executable()?))
     } else {
         match fs::remove_file(path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -23,7 +24,33 @@ pub fn set_enabled(enabled: bool) -> io::Result<()> {
 /// Updates the path of the binary in an existing entry if it was moved.
 /// Everything else is kept, because users and desktops can change the entry.
 pub fn refresh() -> io::Result<()> {
-    refresh_file(&autostart_dir().join(FILE_NAME), &env::current_exe()?)
+    refresh_file(&autostart_dir().join(FILE_NAME), &executable()?)
+}
+
+/// The file that starts the app.
+fn executable() -> io::Result<PathBuf> {
+    Ok(resolve_appimage(
+        env::current_exe()?,
+        env::var_os("APPIMAGE"),
+        env::var_os("APPDIR"),
+    ))
+}
+
+/// Inside of an AppImage, the binary is in a directory that only exists while
+/// the app is running. `APPIMAGE` refers to the file that contains it. The
+/// variables are inherited, so they can also belong to a different app that
+/// started this one.
+fn resolve_appimage(
+    binary: PathBuf,
+    appimage: Option<OsString>,
+    app_dir: Option<OsString>,
+) -> PathBuf {
+    match (appimage, app_dir) {
+        (Some(appimage), Some(app_dir)) if !app_dir.is_empty() && binary.starts_with(&app_dir) => {
+            appimage.into()
+        }
+        _ => binary,
+    }
 }
 
 fn refresh_file(path: &Path, executable: &Path) -> io::Result<()> {
@@ -132,6 +159,31 @@ mod tests {
             .strip_prefix("[Desktop Entry]\nExec=")
             .and_then(|rest| rest.strip_suffix("\nX=1\n"));
         command.unwrap().to_owned()
+    }
+
+    #[test]
+    fn appimage_is_used_only_for_its_own_binary() {
+        let resolve = |binary: &str, appimage: Option<&str>, app_dir: Option<&str>| {
+            resolve_appimage(
+                binary.into(),
+                appimage.map(Into::into),
+                app_dir.map(Into::into),
+            )
+        };
+        let appimage = Some("/apps/breaktimer.AppImage");
+        let mounted = "/tmp/.mount_a/usr/bin/breaktimer";
+        assert_eq!(
+            resolve(mounted, appimage, Some("/tmp/.mount_a")),
+            Path::new("/apps/breaktimer.AppImage")
+        );
+        for (binary, appimage, app_dir) in [
+            ("/opt/breaktimer", appimage, Some("/tmp/.mount_a")),
+            ("/opt/breaktimer", appimage, Some("")),
+            ("/opt/breaktimer", appimage, None),
+            (mounted, None, Some("/tmp/.mount_a")),
+        ] {
+            assert_eq!(resolve(binary, appimage, app_dir), Path::new(binary));
+        }
     }
 
     #[test]
