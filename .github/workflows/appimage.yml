@@ -65,7 +65,9 @@ jobs:
           export LDAI_OUTPUT="breaktimer-rs-$version-$commit-x86_64.AppImage"
 
           # The windowing code loads these with dlopen, so linuxdeploy can't
-          # detect them.
+          # detect them. Keep them in sync with `dlopenedLibs` in flake.nix.
+          # libX11 and libxcb are missing on purpose, AppImages use those of the
+          # host.
           libraries=()
           for name in libXcursor.so.1 libXi.so.6 libXrandr.so.2 \
             libXrender.so.1 libxkbcommon.so.0 libxkbcommon-x11.so.0; do

@@ -20,6 +20,7 @@
 
       # Libraries that the windowing code loads with dlopen. The linker doesn't
       # see them, so they have to be added to the binary's rpath explicitly.
+      # The AppImage workflow has its own list of them.
       dlopenedLibs =
         pkgs: with pkgs; [
           libx11
