@@ -76,6 +76,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         .backend_name("winit".into())
         .renderer_name("software".into())
         .with_winit_window_attributes_hook(ui::window_attributes)
+        .with_winit_custom_application_handler(ui::EventLoopSetup)
         .select()?;
 
     let (sender, receiver) = async_channel::unbounded();

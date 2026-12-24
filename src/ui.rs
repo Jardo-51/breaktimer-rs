@@ -2,8 +2,9 @@
 
 use std::cell::Cell;
 
-use slint::winit_030::WinitWindowAccessor;
+use slint::winit_030::winit::event_loop::ActiveEventLoop;
 use slint::winit_030::winit::window::WindowAttributes;
+use slint::winit_030::{CustomApplicationHandler, EventResult, WinitWindowAccessor};
 use slint::{Color, ComponentHandle, PlatformError};
 
 use crate::platform;
@@ -32,6 +33,18 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
         platform::display::overlay_window_attributes(attributes)
     } else {
         attributes
+    }
+}
+
+/// Adjusts the event loop when it starts.
+pub struct EventLoopSetup;
+
+impl CustomApplicationHandler for EventLoopSetup {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) -> EventResult {
+        if let Err(error) = platform::display::ignore_device_events(event_loop) {
+            log::warn!("Failed to ignore the input of other apps: {error}");
+        }
+        EventResult::Propagate
     }
 }
 

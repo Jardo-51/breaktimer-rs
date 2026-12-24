@@ -581,6 +581,7 @@ dependencies = [
  "slint",
  "slint-build",
  "tempfile",
+ "x11-dl",
  "x11rb",
  "zbus",
 ]
