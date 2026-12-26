@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::convert::Infallible;
+use std::env;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -15,7 +16,8 @@ use zbus::proxy::CacheProperties;
 use crate::breaks::SystemState;
 
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(1);
-const RETRY_INTERVAL: Duration = Duration::from_secs(1);
+const MIN_RETRY_DELAY: Duration = Duration::from_secs(1);
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 const DBUS_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Signals after which the screen might be locked or unlocked. That includes
@@ -56,29 +58,60 @@ impl SystemMonitor {
 }
 
 /// Keeps `run` running, which passes each value it determines to `update`.
-/// While it fails, the default value is used.
+/// While it fails, the default value is used. The delay between retries grows,
+/// because some desktops never provide the value.
 fn watch<T: Default>(
     name: &str,
     update: impl Fn(T),
     run: fn(&dyn Fn(T)) -> Result<Infallible, Error>,
 ) {
-    let failed = Cell::new(false);
+    let retry_delay = Cell::new(MIN_RETRY_DELAY);
     loop {
         let Err(error) = run(&|value| {
-            failed.set(false);
+            retry_delay.set(MIN_RETRY_DELAY);
             update(value);
         });
-        // Don't flood the log, this is retried every second.
-        if !failed.replace(true) {
+        let delay = retry_delay.get();
+        // Don't flood the log, only the first of several failures is relevant.
+        if delay == MIN_RETRY_DELAY {
             log::warn!("Failed to determine {name}: {error}");
         }
         update(T::default());
-        thread::sleep(RETRY_INTERVAL);
+        retry_delay.set(MAX_RETRY_DELAY.min(delay * 2));
+        thread::sleep(delay);
     }
 }
 
 /// Determines the seconds since the last input.
 fn watch_idle_time(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
+    // XWayland only knows about the input of X11 apps, if it provides the idle
+    // time at all.
+    if env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
+        watch_idle_time_gnome(update)
+    } else {
+        watch_idle_time_x11(update)
+    }
+}
+
+/// There's no common way for all Wayland desktops, this one is specific to GNOME.
+fn watch_idle_time_gnome(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
+    let connection = connection::Builder::session()?
+        .method_timeout(DBUS_TIMEOUT)
+        .build()?;
+    let monitor: Proxy = proxy::Builder::new(&connection)
+        .destination("org.gnome.Mutter.IdleMonitor")?
+        .path("/org/gnome/Mutter/IdleMonitor/Core")?
+        .interface("org.gnome.Mutter.IdleMonitor")?
+        .cache_properties(CacheProperties::No)
+        .build()?;
+    loop {
+        let milliseconds: u64 = monitor.call("GetIdletime", &())?;
+        update(milliseconds / 1000);
+        thread::sleep(IDLE_POLL_INTERVAL);
+    }
+}
+
+fn watch_idle_time_x11(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
     let (connection, screen) = x11rb::connect(None)?;
     let root = connection.setup().roots[screen].root;
     loop {

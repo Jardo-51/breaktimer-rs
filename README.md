@@ -2,14 +2,16 @@
 
 A Rust port of [BreakTimer](https://github.com/tom-james-watson/breaktimer-app),
 an app that reminds you to take regular breaks. It lives in the system tray and
-currently supports Linux with X11.
+currently supports Linux, both with X11 and with Wayland. On Wayland it needs
+XWayland, which most desktops include.
 
 ## Features
 
 - Breaks as a popup on all monitors, or as a simple notification
 - Snoozing, skipping and ending breaks early, each of which can be turned off
 - Working hours for each day of the week
-- Detection of natural breaks by inactivity, and by locking the screen
+- Detection of natural breaks by inactivity, and by locking the screen. On
+  Wayland, inactivity is only detected on GNOME.
 - Customizable texts, colors, sounds and backdrop
 
 ## Building

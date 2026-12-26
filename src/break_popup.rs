@@ -403,6 +403,12 @@ fn show_window<T: ComponentHandle + 'static>(
             display.x + left,
             display.y + area.top.unwrap_or(centered),
         ));
+        // Without this, GNOME on Wayland only accepts clicks within the size
+        // that the window had when it was created.
+        if let Some(Err(error)) = window.with_winit_window(|window| window.set_cursor_hittest(true))
+        {
+            log::warn!("Failed to update the clickable area of a break window: {error}");
+        }
         reveal(&component);
     })
     .map_err(|error| PlatformError::Other(error.to_string()))?;

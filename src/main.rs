@@ -75,6 +75,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())
+        .with_winit_event_loop_builder(platform::display::event_loop_builder())
         .with_winit_window_attributes_hook(ui::window_attributes)
         .with_winit_custom_application_handler(ui::EventLoopSetup)
         .select()?;
