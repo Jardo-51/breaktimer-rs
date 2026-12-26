@@ -9,7 +9,8 @@ currently supports Linux with X11. In Wayland sessions it uses XWayland.
 - Breaks as a popup on all monitors, or as a simple notification
 - Snoozing, skipping and ending breaks early, each of which can be turned off
 - Working hours for each day of the week
-- Detection of natural breaks by inactivity, and by locking the screen
+- Detection of natural breaks by inactivity, and by locking the screen. On
+  Wayland, inactivity is only detected on GNOME.
 - Customizable texts, colors, sounds and backdrop
 
 ## Building

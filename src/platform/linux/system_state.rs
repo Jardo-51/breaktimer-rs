@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::convert::Infallible;
+use std::env;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -79,6 +80,34 @@ fn watch<T: Default>(
 
 /// Determines the seconds since the last input.
 fn watch_idle_time(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
+    // XWayland only knows about the input of X11 apps, if it provides the idle
+    // time at all.
+    if env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
+        watch_idle_time_gnome(update)
+    } else {
+        watch_idle_time_x11(update)
+    }
+}
+
+/// There's no common way for all Wayland desktops, this one is specific to GNOME.
+fn watch_idle_time_gnome(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
+    let connection = connection::Builder::session()?
+        .method_timeout(DBUS_TIMEOUT)
+        .build()?;
+    let monitor: Proxy = proxy::Builder::new(&connection)
+        .destination("org.gnome.Mutter.IdleMonitor")?
+        .path("/org/gnome/Mutter/IdleMonitor/Core")?
+        .interface("org.gnome.Mutter.IdleMonitor")?
+        .cache_properties(CacheProperties::No)
+        .build()?;
+    loop {
+        let milliseconds: u64 = monitor.call("GetIdletime", &())?;
+        update(milliseconds / 1000);
+        thread::sleep(IDLE_POLL_INTERVAL);
+    }
+}
+
+fn watch_idle_time_x11(update: &dyn Fn(u64)) -> Result<Infallible, Error> {
     let (connection, screen) = x11rb::connect(None)?;
     let root = connection.setup().roots[screen].root;
     loop {
