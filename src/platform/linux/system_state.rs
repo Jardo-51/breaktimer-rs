@@ -16,7 +16,8 @@ use zbus::proxy::CacheProperties;
 use crate::breaks::SystemState;
 
 const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(1);
-const RETRY_INTERVAL: Duration = Duration::from_secs(1);
+const MIN_RETRY_DELAY: Duration = Duration::from_secs(1);
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 const DBUS_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Signals after which the screen might be locked or unlocked. That includes
@@ -57,24 +58,27 @@ impl SystemMonitor {
 }
 
 /// Keeps `run` running, which passes each value it determines to `update`.
-/// While it fails, the default value is used.
+/// While it fails, the default value is used. The delay between retries grows,
+/// because some desktops never provide the value.
 fn watch<T: Default>(
     name: &str,
     update: impl Fn(T),
     run: fn(&dyn Fn(T)) -> Result<Infallible, Error>,
 ) {
-    let failed = Cell::new(false);
+    let retry_delay = Cell::new(MIN_RETRY_DELAY);
     loop {
         let Err(error) = run(&|value| {
-            failed.set(false);
+            retry_delay.set(MIN_RETRY_DELAY);
             update(value);
         });
-        // Don't flood the log, this is retried every second.
-        if !failed.replace(true) {
+        let delay = retry_delay.get();
+        // Don't flood the log, only the first of several failures is relevant.
+        if delay == MIN_RETRY_DELAY {
             log::warn!("Failed to determine {name}: {error}");
         }
         update(T::default());
-        thread::sleep(RETRY_INTERVAL);
+        retry_delay.set(MAX_RETRY_DELAY.min(delay * 2));
+        thread::sleep(delay);
     }
 }
 
