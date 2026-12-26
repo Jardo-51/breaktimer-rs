@@ -2,7 +2,8 @@
 
 A Rust port of [BreakTimer](https://github.com/tom-james-watson/breaktimer-app),
 an app that reminds you to take regular breaks. It lives in the system tray and
-currently supports Linux with X11. In Wayland sessions it uses XWayland.
+currently supports Linux, both with X11 and with Wayland. On Wayland it needs
+XWayland, which most desktops include.
 
 ## Features
 
