@@ -1,8 +1,8 @@
 use std::ptr;
 
-use slint::winit_030::winit;
-use winit::event_loop::{ActiveEventLoop, DeviceEvents};
-use winit::platform::x11::WindowAttributesExtX11;
+use slint::winit_030::{EventLoopBuilder, winit};
+use winit::event_loop::{ActiveEventLoop, DeviceEvents, EventLoop};
+use winit::platform::x11::{EventLoopBuilderExtX11, WindowAttributesExtX11};
 use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use winit::window::WindowAttributes;
 use x11_dl::xinput2::{XIAllMasterDevices, XIEventMask, XInput2};
@@ -13,6 +13,14 @@ use x11rb::protocol::randr::ConnectionExt;
 use crate::platform::Display;
 
 type Error = Box<dyn std::error::Error>;
+
+/// Always uses X11, which is XWayland in Wayland sessions. Wayland itself doesn't
+/// let apps place their windows, but winit would prefer it if it's available.
+pub fn event_loop_builder() -> EventLoopBuilder {
+    let mut builder = EventLoop::with_user_event();
+    builder.with_x11();
+    builder
+}
 
 /// Returns the areas of all monitors, the primary one first.
 pub fn displays() -> Result<Vec<Display>, Error> {
