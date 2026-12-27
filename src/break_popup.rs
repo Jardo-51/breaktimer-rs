@@ -375,25 +375,38 @@ struct Area {
 }
 
 /// Shows a window at a certain place of a display. The scale factor is only
-/// known once the window exists, so it's placed afterwards. Until then it's
-/// transparent, `reveal` has to change that.
+/// known once the window exists, so it's created hidden, and shown after it was
+/// placed. Resizing a visible window would make it flicker. Its content is
+/// transparent at first, `reveal` has to change that.
 fn show_window<T: ComponentHandle + 'static>(
     component: &T,
     display: Display,
     area: impl Fn(&T, f32) -> Area + 'static,
     reveal: impl Fn(&T) + 'static,
 ) -> Result<(), PlatformError> {
-    component.show()?;
+    // This makes the event loop create the window.
+    component.window();
     let weak = component.as_weak();
     slint::spawn_local(async move {
         let Some(component) = weak.upgrade() else {
             return;
         };
-        let window = component.window();
         // The result must not be kept, it would prevent closing the window.
-        if let Err(error) = window.winit_window().await.map(drop) {
+        if let Err(error) = component.window().winit_window().await.map(drop) {
             log::error!("Failed to create a break window: {error}");
             return;
+        }
+        // The popup might have been closed in the meantime.
+        drop(component);
+        let Some(component) = weak.upgrade() else {
+            return;
+        };
+
+        let window = component.window();
+        if let Some(Err(error)) =
+            window.with_winit_window(platform::display::set_transparent_background)
+        {
+            log::warn!("Failed to set the background of a break window: {error}");
         }
         let area = area(&component, window.scale_factor());
         let left = (display.width as i32 - area.width as i32) / 2;
@@ -408,6 +421,10 @@ fn show_window<T: ComponentHandle + 'static>(
         if let Some(Err(error)) = window.with_winit_window(|window| window.set_cursor_hittest(true))
         {
             log::warn!("Failed to update the clickable area of a break window: {error}");
+        }
+        if let Err(error) = component.show() {
+            log::error!("Failed to show a break window: {error}");
+            return;
         }
         reveal(&component);
     })
