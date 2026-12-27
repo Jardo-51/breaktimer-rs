@@ -385,8 +385,8 @@ fn show_window<T: ComponentHandle + 'static>(
     area: impl Fn(&T, f32) -> Area + 'static,
     reveal: impl Fn(&T) + 'static,
 ) -> Result<(), PlatformError> {
-    // This makes the event loop create the window.
-    component.window();
+    // The event loop creates the window, because creating the component has
+    // registered it there.
     let weak = component.as_weak();
     slint::spawn_local(async move {
         let Some(component) = weak.upgrade() else {
