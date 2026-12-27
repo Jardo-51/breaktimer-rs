@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use chrono::{DateTime, Local, TimeDelta};
+use slint::platform::WindowEvent;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{
     Color, ComponentHandle, PhysicalPosition, PhysicalSize, PlatformError, Timer, TimerMode,
@@ -407,6 +408,11 @@ fn show_window<T: ComponentHandle + 'static>(
             window.with_winit_window(platform::display::set_transparent_background)
         {
             log::warn!("Failed to set the background of a break window: {error}");
+        }
+        // Slint only creates the conditional elements when the window is shown or
+        // gets an event. Without them, the size of the content would be wrong.
+        if let Err(error) = window.dispatch_event_with_result(WindowEvent::PointerExited) {
+            log::warn!("Failed to update the content of a break window: {error}");
         }
         let area = area(&component, window.scale_factor());
         let left = (display.width as i32 - area.width as i32) / 2;

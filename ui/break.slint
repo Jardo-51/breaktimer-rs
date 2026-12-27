@@ -127,11 +127,13 @@ export component BreakWindow inherits Window {
     }
 
     card := Rectangle {
-        y: (parent.height - self.height) / 2 - (root.shown ? 0px : 20px);
+        // Animated instead of `y`, which also changes when the window is resized.
+        property <length> raised: root.shown ? 0px : 20px;
+        y: (parent.height - self.height) / 2 - self.raised;
         width: 500px;
         height: content.preferred-height;
         opacity: root.shown ? 1 : 0;
-        animate y, opacity { duration: 500ms; easing: ease-out-quart; }
+        animate raised, opacity { duration: 500ms; easing: ease-out-quart; }
 
         border-radius: Theme.radius-xl;
         background: root.primary-color;
