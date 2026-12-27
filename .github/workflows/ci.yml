@@ -19,11 +19,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
-defaults:
-  run:
-    # Runs every step in the dev shell, which provides the Rust toolchain.
-    shell: nix develop --command bash -eo pipefail {0}
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -33,14 +28,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@v32
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libfontconfig-dev
 
       - uses: Swatinem/rust-cache@v2
         with:
-          cmd-format: nix develop --command {0}
-          # Build artifacts refer to libraries in the Nix store, whose paths
-          # change together with the flake.
-          key: ${{ hashFiles('flake.nix', 'flake.lock') }}
           # Pull requests reuse the cache of main instead of saving their own.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 

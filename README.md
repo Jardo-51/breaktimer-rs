@@ -16,14 +16,26 @@ XWayland, which most desktops include.
 
 ## Building
 
-The Rust toolchain and the system libraries come from the Nix flake:
+Building needs a stable Rust toolchain, for example from
+[rustup](https://rustup.rs), and a few system libraries. On Debian and Ubuntu:
 
 ```sh
-nix develop --command cargo build --release
+sudo apt install build-essential pkg-config libasound2-dev libfontconfig-dev
 ```
 
-The result is `target/release/breaktimer`. It refers to libraries in the Nix
-store, so rebuild it in case they get garbage collected.
+Then build the app:
+
+```sh
+cargo build --release
+```
+
+The result is `target/release/breaktimer`. On startup it also loads the X11
+libraries, which most desktops include. In case they are missing:
+
+```sh
+sudo apt install libx11-6 libxcb1 libxcursor1 libxi6 libxkbcommon0 \
+  libxkbcommon-x11-0 libxrandr2 libxrender1
+```
 
 ### AppImage
 
@@ -68,9 +80,9 @@ each would show its own breaks.
 ## Development
 
 ```sh
-nix develop --command cargo test
-nix develop --command cargo clippy --all-targets
-nix develop --command cargo fmt
+cargo test
+cargo clippy --all-targets
+cargo fmt
 ```
 
 - `src/breaks.rs` decides when breaks happen. It has no side effects, the time

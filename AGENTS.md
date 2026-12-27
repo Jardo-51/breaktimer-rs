@@ -2,17 +2,14 @@
 
 ## Rust toolchain
 
-The Rust toolchain is provided by the Nix flake in this repo (`flake.nix`). Always run Rust commands (`cargo`, `rustc`, `rustfmt`, `rust-analyzer`, etc.) through its dev shell:
+Use the stable Rust toolchain from `rustup`:
 
 ```sh
-nix develop --command cargo build
-nix develop --command cargo test
-nix develop --command cargo clippy
-nix develop --command cargo fmt
+cargo build
+cargo test
+cargo clippy --all-targets
+cargo fmt
 ```
 
-- Do not install or use a toolchain from elsewhere (`rustup`, system packages, etc.).
-- The only exception is the AppImage workflow (`.github/workflows/appimage.yml`). It uses the toolchain and the system libraries of the GitHub runner, because binaries built in the dev shell refer to libraries in the Nix store and don't run on other systems.
-- If a tool or system library is missing, add it to `packages` in `flake.nix` instead of installing it globally.
-- Nix ignores files that git doesn't track. After creating a file that the flake uses, run `git add -N <file>`.
-- Commit `flake.lock` together with any `flake.nix` change that affects it. Run `nix flake update` only when a toolchain or dependency upgrade is intended.
+- Don't pin a toolchain version in the repo (e.g. with `rust-toolchain.toml`), so that all projects on a machine can share one toolchain.
+- The required system libraries are listed in `README.md`. When a new one is needed, add it there and to the `apt-get install` steps of the workflows in `.github/workflows/`.

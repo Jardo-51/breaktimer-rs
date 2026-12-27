@@ -19,8 +19,7 @@ env:
 jobs:
   build:
     # The AppImage needs at least the glibc version of the system it's built on,
-    # so don't use the latest one. The dev shell isn't used for the same reason,
-    # its binaries also refer to libraries in the Nix store.
+    # so don't use the latest one.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -65,7 +64,7 @@ jobs:
           export LDAI_OUTPUT="breaktimer-rs-$version-$commit-x86_64.AppImage"
 
           # The windowing code loads these with dlopen, so linuxdeploy can't
-          # detect them. Keep them in sync with `dlopenedLibs` in flake.nix.
+          # detect them. Keep them in sync with the list in README.md.
           # libX11 and libxcb are missing on purpose, AppImages use those of the
           # host.
           libraries=()
