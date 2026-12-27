@@ -3,12 +3,15 @@ use std::ptr;
 use slint::winit_030::{EventLoopBuilder, winit};
 use winit::event_loop::{ActiveEventLoop, DeviceEvents, EventLoop};
 use winit::platform::x11::{EventLoopBuilderExtX11, WindowAttributesExtX11};
-use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-use winit::window::WindowAttributes;
+use winit::raw_window_handle::{
+    HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
+};
+use winit::window::{Window, WindowAttributes};
 use x11_dl::xinput2::{XIAllMasterDevices, XIEventMask, XInput2};
 use x11_dl::xlib::Xlib;
 use x11rb::connection::Connection;
-use x11rb::protocol::randr::ConnectionExt;
+use x11rb::protocol::randr::ConnectionExt as _;
+use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _};
 
 use crate::platform::Display;
 
@@ -60,6 +63,20 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
 /// focus. The window manager doesn't get to control such windows at all.
 pub fn overlay_window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     attributes.with_override_redirect(true).with_active(false)
+}
+
+/// Makes a window transparent until its first frame is drawn. Without a
+/// background, compositors show it black until then.
+pub fn set_transparent_background(window: &Window) -> Result<(), Error> {
+    let RawWindowHandle::Xlib(handle) = window.window_handle()?.as_raw() else {
+        return Ok(());
+    };
+    let (connection, _) = x11rb::connect(None)?;
+    let attributes = ChangeWindowAttributesAux::new().background_pixel(0);
+    connection
+        .change_window_attributes(handle.window.try_into()?, &attributes)?
+        .check()?;
+    Ok(())
 }
 
 /// Stops the app from being woken up by all mouse and keyboard input on the
