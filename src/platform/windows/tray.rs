@@ -96,8 +96,7 @@ impl Drop for Tray {
     fn drop(&mut self) {
         let window = WINDOW.swap(ptr::null_mut(), Ordering::AcqRel);
         if !window.is_null() {
-            // SAFETY: The struct is valid. It's not a problem if there's no icon.
-            unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(window)) };
+            delete_icon(window);
         }
     }
 }
@@ -193,7 +192,7 @@ unsafe extern "system" fn window_proc(
         }
         Some(_) if message == WM_TIMER && wparam == RETRY_TIMER => {
             if try_add_icon(window) {
-                log::info!("The tray icon was added after all");
+                log::info!("No longer waiting for the taskbar");
                 // SAFETY: The timer belongs to this window.
                 unsafe { KillTimer(window, RETRY_TIMER) };
             }
@@ -214,8 +213,12 @@ fn add_icon(window: HWND) {
     }
 }
 
-/// Returns whether the icon exists and is set up.
+/// Returns whether there's nothing left to do, because the icon is set up or the
+/// tray was dropped.
 fn try_add_icon(window: HWND) -> bool {
+    if is_dropped() {
+        return true;
+    }
     let mut data = NOTIFYICONDATAW {
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
         uCallbackMessage: ICON_MESSAGE,
@@ -229,10 +232,26 @@ fn try_add_icon(window: HWND) -> bool {
     // The icon can already exist, because a call that timed out may still have
     // added it. Adding it again would fail.
     // SAFETY: The struct is valid.
-    unsafe {
+    let added = unsafe {
         (Shell_NotifyIconW(NIM_MODIFY, &data) != 0 || Shell_NotifyIconW(NIM_ADD, &data) != 0)
             && Shell_NotifyIconW(NIM_SETVERSION, &data) != 0
+    };
+    // The other thread may have deleted the icon just before it was added.
+    if is_dropped() {
+        delete_icon(window);
+        return true;
     }
+    added
+}
+
+/// Whether the tray is gone. This thread keeps running until the app exits.
+fn is_dropped() -> bool {
+    WINDOW.load(Ordering::Acquire).is_null()
+}
+
+fn delete_icon(window: HWND) {
+    // SAFETY: The struct is valid. It's not a problem if there's no icon.
+    unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(window)) };
 }
 
 /// Contains only what's needed to identify the icon.
