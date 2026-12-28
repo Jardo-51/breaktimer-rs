@@ -16,8 +16,8 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
-    GetCursorPos, GetMessageW, GetSystemMetrics, HICON, HMENU, IMAGE_ICON, KillTimer, LR_SHARED,
-    LoadImageW, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, PostMessageW, RegisterClassW,
+    GetMessageW, GetSystemMetrics, HICON, HMENU, IMAGE_ICON, KillTimer, LR_SHARED, LoadImageW,
+    MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, PostMessageW, RegisterClassW,
     RegisterWindowMessageW, SM_CXICON, SM_CXSMICON, SYSTEM_METRICS_INDEX, SetForegroundWindow,
     SetTimer, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
     TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_NULL, WM_TIMER, WNDCLASSW,
@@ -183,7 +183,7 @@ unsafe extern "system" fn window_proc(
         Some(state) if message == ICON_MESSAGE => {
             // The upper half is the ID of the icon.
             if let WM_CONTEXTMENU | NIN_SELECT | NIN_KEYSELECT = lparam as u32 & 0xffff {
-                show_menu(window, state);
+                show_menu(window, state, anchor_position(wparam));
             }
             0
         }
@@ -262,17 +262,26 @@ fn load_icon(metric: SYSTEM_METRICS_INDEX) -> HICON {
     }
 }
 
-/// Shows the menu at the mouse and waits until it's closed.
-fn show_menu(window: HWND, state: &State) {
+/// Extracts where the icon was selected from its message. That's the mouse, or the
+/// corner of the icon when using the keyboard.
+fn anchor_position(wparam: WPARAM) -> POINT {
+    // Monitors can be at negative positions.
+    let coordinate = |bits: usize| i32::from(bits as u16 as i16);
+    POINT {
+        x: coordinate(wparam),
+        y: coordinate(wparam >> 16),
+    }
+}
+
+/// Shows the menu at `position` and waits until it's closed.
+fn show_menu(window: HWND, state: &State, position: POINT) {
     // Copied, because the app updates it while the menu is open.
     let entries = state.menu.lock().unwrap().clone();
     let mut commands = Vec::new();
     let menu = create_menu(&entries, &mut commands);
-    let mut position = POINT::default();
     // SAFETY: The window and the menu exist. Destroying the menu includes its
     // submenus.
     let selected = unsafe {
-        GetCursorPos(&mut position);
         // Otherwise the menu would stay open when the user clicks elsewhere.
         SetForegroundWindow(window);
         let selected = TrackPopupMenu(
@@ -345,6 +354,16 @@ fn copy_text(target: &mut [u16], text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn anchor_can_be_on_any_monitor() {
+        let position = |wparam| {
+            let point = anchor_position(wparam);
+            (point.x, point.y)
+        };
+        assert_eq!(position(0x0410_0780), (1920, 1040));
+        assert_eq!(position(0xfff6_ff38), (-200, -10));
+    }
 
     #[test]
     fn long_texts_are_cut_between_characters() {
