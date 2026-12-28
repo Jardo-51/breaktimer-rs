@@ -381,7 +381,7 @@ impl App {
             close();
             CloseRequestResponse::HideWindow
         });
-        window.show()?;
+        ui::show_in_front(&window)?;
         *self.about_window.borrow_mut() = Some(window);
         Ok(())
     }

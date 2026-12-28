@@ -48,11 +48,19 @@ impl CustomApplicationHandler for EventLoopSetup {
 }
 
 /// Shows a window, or brings it to the front if it's already visible.
-pub fn show_in_front(component: &impl ComponentHandle) -> Result<(), PlatformError> {
+pub fn show_in_front(component: &(impl ComponentHandle + 'static)) -> Result<(), PlatformError> {
     component.show()?;
-    let window = component.window();
-    window.set_minimized(false);
-    window.with_winit_window(|window| window.focus_window());
+    component.window().set_minimized(false);
+    // A new window is only created later by the event loop. On Windows, it then
+    // appears behind the active window unless it's focused explicitly.
+    let component = component.clone_strong();
+    slint::spawn_local(async move {
+        match component.window().winit_window().await {
+            Ok(window) => window.focus_window(),
+            Err(error) => log::warn!("Failed to bring a window to the front: {error}"),
+        }
+    })
+    .map_err(|error| PlatformError::Other(error.to_string()))?;
     Ok(())
 }
 
