@@ -47,8 +47,9 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            platform::console::attach();
-            eprintln!("Error: {error}");
+            // Does nothing if the log isn't initialized yet.
+            log::error!("{error}");
+            platform::console::show_error(&format!("Error: {error}"));
             ExitCode::FAILURE
         }
     }

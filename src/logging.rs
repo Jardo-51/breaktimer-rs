@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
-use std::io;
 use std::path::Path;
+use std::{io, panic};
 
 use simplelog::{
     ColorChoice, CombinedLogger, ConfigBuilder, LevelFilter, SharedLogger, TermLogger,
@@ -9,7 +9,8 @@ use simplelog::{
 
 const MAX_SIZE: u64 = 1024 * 1024;
 
-/// Logs to the terminal and to a file in `dir`.
+/// Logs to the terminal and to a file in `dir`, including the panics of all
+/// threads.
 pub fn init(dir: &Path) {
     let mut builder = ConfigBuilder::new();
     builder
@@ -36,6 +37,16 @@ pub fn init(dir: &Path) {
     if let Some(error) = file_error {
         log::warn!("Failed to open a log file in {}: {error}", dir.display());
     }
+    log_panics();
+}
+
+/// By default panics only go to the terminal, which doesn't always exist.
+fn log_panics() {
+    let previous = panic::take_hook();
+    panic::set_hook(Box::new(move |info| {
+        log::error!("{info}");
+        previous(info);
+    }));
 }
 
 /// Keeps the previous log file once the current one gets too large.
