@@ -26,8 +26,9 @@ use crate::store::Store;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let is_app = arguments.is_empty();
     // The app itself doesn't need the terminal, and would quit together with it.
-    if !arguments.is_empty() {
+    if !is_app {
         platform::console::attach();
     }
     let result = match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -49,7 +50,13 @@ fn main() -> ExitCode {
         Err(error) => {
             // Does nothing if the log isn't initialized yet.
             log::error!("{error}");
-            platform::console::show_error(&format!("Error: {error}"));
+            let message = format!("Error: {error}");
+            if is_app {
+                platform::console::show_error(&message);
+            } else {
+                // Commands can be run by scripts, so they must never wait for the user.
+                eprintln!("{message}");
+            }
             ExitCode::FAILURE
         }
     }
