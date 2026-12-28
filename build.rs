@@ -5,6 +5,8 @@ fn main() {
     // that it's built for.
     #[cfg(windows)]
     if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
+        // Not done by `winresource`. Without it, the old icon would be kept.
+        println!("cargo:rerun-if-changed=assets/icon.ico");
         winresource::WindowsResource::new()
             .set_icon("assets/icon.ico")
             // Shown as the name of the app, for example in the task manager.
