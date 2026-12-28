@@ -7,21 +7,21 @@ use slint::winit_030::winit::window::WindowAttributes;
 use slint::winit_030::{CustomApplicationHandler, EventResult, WinitWindowAccessor};
 use slint::{Color, ComponentHandle, PlatformError};
 
-use crate::platform;
+use crate::platform::{self, Display};
 use crate::settings::{format_hex_color, parse_hex_color};
 
 slint::include_modules!();
 
 thread_local! {
-    static CREATING_OVERLAY: Cell<bool> = const { Cell::new(false) };
+    static OVERLAY_DISPLAY: Cell<Option<Display>> = const { Cell::new(None) };
 }
 
-/// The windows created by `create` become overlays, see
+/// The windows created by `create` become overlays on `display`, see
 /// `platform::display::overlay_window_attributes`.
-pub fn create_overlay<T>(create: impl FnOnce() -> T) -> T {
-    CREATING_OVERLAY.set(true);
+pub fn create_overlay<T>(display: Display, create: impl FnOnce() -> T) -> T {
+    OVERLAY_DISPLAY.set(Some(display));
     let result = create();
-    CREATING_OVERLAY.set(false);
+    OVERLAY_DISPLAY.set(None);
     result
 }
 
@@ -29,10 +29,9 @@ pub fn create_overlay<T>(create: impl FnOnce() -> T) -> T {
 /// the window are known, not even its title.
 pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     let attributes = platform::display::window_attributes(attributes);
-    if CREATING_OVERLAY.get() {
-        platform::display::overlay_window_attributes(attributes)
-    } else {
-        attributes
+    match OVERLAY_DISPLAY.get() {
+        Some(display) => platform::display::overlay_window_attributes(attributes, display),
+        None => attributes,
     }
 }
 

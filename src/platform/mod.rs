@@ -6,8 +6,13 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::*;
 
-#[cfg(not(target_os = "linux"))]
-compile_error!("only Linux is supported so far");
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::*;
+
+#[cfg(not(any(target_os = "linux", windows)))]
+compile_error!("only Linux and Windows are supported so far");
 
 /// The area of a monitor in physical pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

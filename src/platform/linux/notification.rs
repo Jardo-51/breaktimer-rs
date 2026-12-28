@@ -28,7 +28,7 @@ fn show_and_close(title: &str, body: &str) -> zbus::Result<()> {
         "org.freedesktop.Notifications",
     )?;
 
-    let icon = crate::icon::load(ICON_SIZE);
+    let icon = super::icon::load(ICON_SIZE);
     let size = ICON_SIZE as i32;
     // Width, height, row stride, alpha channel, bits per sample, channels, data.
     let icon = Structure::from((size, size, size * 4, true, 8, 4, icon.into_raw()));

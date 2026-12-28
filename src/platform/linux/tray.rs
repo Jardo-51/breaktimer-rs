@@ -109,7 +109,7 @@ fn escape_label(label: &str) -> String {
 }
 
 fn load_icon(size: u32) -> ksni::Icon {
-    let mut data = crate::icon::load(size).into_raw();
+    let mut data = super::icon::load(size).into_raw();
     for pixel in data.as_chunks_mut::<4>().0 {
         pixel.rotate_right(1); // RGBA to ARGB
     }
