@@ -23,7 +23,8 @@ pub fn set_enabled(enabled: bool) -> io::Result<()> {
 }
 
 /// Updates the path of the binary in an existing entry if it was moved.
-/// Everything else is kept, because users can change the entry.
+/// Everything else is kept, because users can change the entry. That includes
+/// programs without quotes, which the app itself never writes.
 pub fn refresh() -> io::Result<()> {
     refresh_in(&CURRENT_USER.create(RUN_KEY)?, &env::current_exe()?)
 }
@@ -57,14 +58,11 @@ fn command_line(executable: &Path) -> String {
     format!("\"{}\"", executable.display())
 }
 
-/// Splits a command line into the unquoted program and the rest, which stays as
-/// it is. Returns `None` if the command line is invalid.
+/// Splits a command line into the program, without its quotes, and the rest,
+/// which stays as it is. Returns `None` if the program isn't quoted, because its
+/// path can contain spaces, so it's ambiguous where it ends.
 fn split_program(command: &str) -> Option<(PathBuf, &str)> {
-    let command = command.trim_start();
-    let (program, arguments) = match command.strip_prefix('"') {
-        Some(quoted) => quoted.split_once('"')?,
-        None => command.split_at(command.find(char::is_whitespace).unwrap_or(command.len())),
-    };
+    let (program, arguments) = command.trim_start().strip_prefix('"')?.split_once('"')?;
     (!program.is_empty()).then(|| (program.into(), arguments))
 }
 
@@ -82,8 +80,8 @@ mod tests {
             split(r#""C:\My Apps\a.exe" settings"#),
             Some((r"C:\My Apps\a.exe".into(), " settings"))
         );
-        assert_eq!(split(r"C:\a.exe -x"), Some((r"C:\a.exe".into(), " -x")));
-        assert_eq!(split("a.exe"), Some(("a.exe".into(), "")));
+        assert_eq!(split(r#""a.exe""#), Some(("a.exe".into(), "")));
+        assert_eq!(split(r"C:\My Apps\a.exe -x"), None);
         assert_eq!(split(r#""C:\a.exe"#), None);
         assert_eq!(split(""), None);
     }
@@ -105,7 +103,8 @@ mod tests {
         let updated = refreshed(&missing);
         let existing = command_line(&env::current_exe().unwrap());
         let kept = refreshed(&existing);
-        let looked_up = refreshed("breaktimer.exe");
+        let looked_up = refreshed(r#""breaktimer.exe""#);
+        let unquoted = refreshed(r"C:\Program Files\BreakTimer\breaktimer.exe");
 
         remove_value(&key).unwrap();
         remove_value(&key).unwrap();
@@ -115,7 +114,8 @@ mod tests {
 
         assert_eq!(updated, r#""C:\new dir\breaktimer.exe" settings"#);
         assert_eq!(kept, existing);
-        assert_eq!(looked_up, "breaktimer.exe");
+        assert_eq!(looked_up, r#""breaktimer.exe""#);
+        assert_eq!(unquoted, r"C:\Program Files\BreakTimer\breaktimer.exe");
         assert!(removed);
     }
 }
