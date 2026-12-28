@@ -74,8 +74,15 @@ fn idle_seconds() -> io::Result<u64> {
     }
     // SAFETY: There are no preconditions.
     let now = unsafe { GetTickCount() };
-    // Both start over at zero after 49 days.
-    Ok(u64::from(now.wrapping_sub(info.dwTime)) / 1000)
+    Ok(elapsed_seconds(info.dwTime, now))
+}
+
+/// Both times are in milliseconds and start over at zero after 49 days.
+fn elapsed_seconds(since: u32, now: u32) -> u64 {
+    // The time of injected input can be slightly in the future, which isn't idle
+    // time. This also makes more than 24 days count as none.
+    let elapsed = now.wrapping_sub(since).cast_signed();
+    elapsed.max(0) as u64 / 1000
 }
 
 fn is_locked() -> io::Result<bool> {
@@ -154,6 +161,14 @@ mod tests {
     fn state_can_be_determined() {
         idle_seconds().unwrap();
         is_locked().unwrap();
+    }
+
+    #[test]
+    fn idle_time_handles_overflows_and_future_input() {
+        assert_eq!(elapsed_seconds(1_000, 4_500), 3);
+        assert_eq!(elapsed_seconds(u32::MAX - 999, 2_000), 3);
+        assert_eq!(elapsed_seconds(1_010, 1_000), 0);
+        assert_eq!(elapsed_seconds(5, u32::MAX), 0);
     }
 
     #[test]
