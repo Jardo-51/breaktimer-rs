@@ -16,11 +16,11 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
-    GetCursorPos, GetMessageW, GetSystemMetrics, HICON, HMENU, IMAGE_ICON, LR_SHARED, LoadImageW,
-    MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, PostMessageW, RegisterClassW,
+    GetCursorPos, GetMessageW, GetSystemMetrics, HICON, HMENU, IMAGE_ICON, KillTimer, LR_SHARED,
+    LoadImageW, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, PostMessageW, RegisterClassW,
     RegisterWindowMessageW, SM_CXICON, SM_CXSMICON, SYSTEM_METRICS_INDEX, SetForegroundWindow,
-    TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_NULL, WNDCLASSW,
+    SetTimer, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+    TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_NULL, WM_TIMER, WNDCLASSW,
 };
 
 use super::{ICON_RESOURCE, to_wide};
@@ -33,6 +33,9 @@ const ICON_ID: u32 = 1;
 const ICON_MESSAGE: u32 = WM_APP;
 /// The icon was selected with the keyboard.
 const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
+/// Runs while the icon couldn't be added.
+const RETRY_TIMER: usize = 1;
+const RETRY_INTERVAL_MS: u32 = 5000;
 
 /// The window that the tray icon belongs to, or null if there is none.
 static WINDOW: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(ptr::null_mut());
@@ -70,8 +73,8 @@ impl Tray {
                 Ok(window) => {
                     WINDOW.store(window, Ordering::Release);
                     let _ = sender.send(());
-                    // Don't fail if there's no taskbar yet. This is repeated once
-                    // it's created.
+                    // Don't fail if there's no taskbar yet. This is repeated until
+                    // it works.
                     add_icon(window);
                     run_message_loop();
                 }
@@ -188,12 +191,31 @@ unsafe extern "system" fn window_proc(
             add_icon(window);
             0
         }
+        Some(_) if message == WM_TIMER && wparam == RETRY_TIMER => {
+            if try_add_icon(window) {
+                log::info!("The tray icon was added after all");
+                // SAFETY: The timer belongs to this window.
+                unsafe { KillTimer(window, RETRY_TIMER) };
+            }
+            0
+        }
         // SAFETY: Forwards the message unchanged.
         _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
     })
 }
 
+/// Adds the icon, or keeps trying in the background. Windows Explorer can be too
+/// busy to answer in time, especially right after login.
 fn add_icon(window: HWND) {
+    if !try_add_icon(window) {
+        log::warn!("The taskbar is unavailable, so there's no tray icon for now");
+        // SAFETY: The window exists, and it handles the messages of the timer.
+        unsafe { SetTimer(window, RETRY_TIMER, RETRY_INTERVAL_MS, None) };
+    }
+}
+
+/// Returns whether the icon exists and is set up.
+fn try_add_icon(window: HWND) -> bool {
     let mut data = NOTIFYICONDATAW {
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
         uCallbackMessage: ICON_MESSAGE,
@@ -204,13 +226,12 @@ fn add_icon(window: HWND) {
         ..icon_data(window)
     };
     copy_text(&mut data.szTip, NAME);
+    // The icon can already exist, because a call that timed out may still have
+    // added it. Adding it again would fail.
     // SAFETY: The struct is valid.
     unsafe {
-        if Shell_NotifyIconW(NIM_ADD, &data) == 0 {
-            log::warn!("The taskbar is unavailable, so there's no tray icon for now");
-        } else {
-            Shell_NotifyIconW(NIM_SETVERSION, &data);
-        }
+        (Shell_NotifyIconW(NIM_MODIFY, &data) != 0 || Shell_NotifyIconW(NIM_ADD, &data) != 0)
+            && Shell_NotifyIconW(NIM_SETVERSION, &data) != 0
     }
 }
 
