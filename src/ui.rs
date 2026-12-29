@@ -7,21 +7,21 @@ use slint::winit_030::winit::window::WindowAttributes;
 use slint::winit_030::{CustomApplicationHandler, EventResult, WinitWindowAccessor};
 use slint::{Color, ComponentHandle, PlatformError};
 
-use crate::platform;
+use crate::platform::{self, Display};
 use crate::settings::{format_hex_color, parse_hex_color};
 
 slint::include_modules!();
 
 thread_local! {
-    static CREATING_OVERLAY: Cell<bool> = const { Cell::new(false) };
+    static OVERLAY_DISPLAY: Cell<Option<Display>> = const { Cell::new(None) };
 }
 
-/// The windows created by `create` become overlays, see
+/// The windows created by `create` become overlays on `display`, see
 /// `platform::display::overlay_window_attributes`.
-pub fn create_overlay<T>(create: impl FnOnce() -> T) -> T {
-    CREATING_OVERLAY.set(true);
+pub fn create_overlay<T>(display: Display, create: impl FnOnce() -> T) -> T {
+    OVERLAY_DISPLAY.set(Some(display));
     let result = create();
-    CREATING_OVERLAY.set(false);
+    OVERLAY_DISPLAY.set(None);
     result
 }
 
@@ -29,10 +29,9 @@ pub fn create_overlay<T>(create: impl FnOnce() -> T) -> T {
 /// the window are known, not even its title.
 pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
     let attributes = platform::display::window_attributes(attributes);
-    if CREATING_OVERLAY.get() {
-        platform::display::overlay_window_attributes(attributes)
-    } else {
-        attributes
+    match OVERLAY_DISPLAY.get() {
+        Some(display) => platform::display::overlay_window_attributes(attributes, display),
+        None => attributes,
     }
 }
 
@@ -49,11 +48,19 @@ impl CustomApplicationHandler for EventLoopSetup {
 }
 
 /// Shows a window, or brings it to the front if it's already visible.
-pub fn show_in_front(component: &impl ComponentHandle) -> Result<(), PlatformError> {
+pub fn show_in_front(component: &(impl ComponentHandle + 'static)) -> Result<(), PlatformError> {
     component.show()?;
-    let window = component.window();
-    window.set_minimized(false);
-    window.with_winit_window(|window| window.focus_window());
+    component.window().set_minimized(false);
+    // A new window is only created later by the event loop. On Windows, it then
+    // appears behind the active window unless it's focused explicitly.
+    let component = component.clone_strong();
+    slint::spawn_local(async move {
+        match component.window().winit_window().await {
+            Ok(window) => window.focus_window(),
+            Err(error) => log::warn!("Failed to bring a window to the front: {error}"),
+        }
+    })
+    .map_err(|error| PlatformError::Other(error.to_string()))?;
     Ok(())
 }
 

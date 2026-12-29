@@ -61,7 +61,7 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
 
 /// Makes a window stay above all others on all workspaces, without taking the
 /// focus. The window manager doesn't get to control such windows at all.
-pub fn overlay_window_attributes(attributes: WindowAttributes) -> WindowAttributes {
+pub fn overlay_window_attributes(attributes: WindowAttributes, _: Display) -> WindowAttributes {
     attributes.with_override_redirect(true).with_active(false)
 }
 
@@ -76,6 +76,11 @@ pub fn set_transparent_background(window: &Window) -> Result<(), Error> {
     connection
         .change_window_attributes(handle.window.try_into()?, &attributes)?
         .check()?;
+    Ok(())
+}
+
+/// Has to be called after an overlay was shown. Here its attributes are enough.
+pub fn overlay_shown(_: &Window) -> Result<(), Error> {
     Ok(())
 }
 

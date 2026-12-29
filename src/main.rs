@@ -1,8 +1,11 @@
+// Without this, Windows would open a terminal for the app. Development builds
+// keep it for the log.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod app;
 mod break_popup;
 mod breaks;
 mod command;
-mod icon;
 mod logging;
 mod platform;
 mod settings;
@@ -23,6 +26,11 @@ use crate::store::Store;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let is_app = arguments.is_empty();
+    // The app itself doesn't need the terminal, and would quit together with it.
+    if !is_app {
+        platform::console::attach();
+    }
     let result = match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => run(),
         ["-h" | "--help"] => {
@@ -40,7 +48,15 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("Error: {error}");
+            // Does nothing if the log isn't initialized yet.
+            log::error!("{error}");
+            let message = format!("Error: {error}");
+            if is_app {
+                platform::console::show_error(&message);
+            } else {
+                // Commands can be run by scripts, so they must never wait for the user.
+                eprintln!("{message}");
+            }
             ExitCode::FAILURE
         }
     }

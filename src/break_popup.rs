@@ -146,7 +146,7 @@ impl BreakPopup {
         self.displays
             .iter()
             .filter_map(|display| {
-                ui::create_overlay(|| open(*display))
+                ui::create_overlay(*display, || open(*display))
                     .inspect_err(|error| log::error!("Failed to open a break window: {error}"))
                     .ok()
             })
@@ -431,6 +431,9 @@ fn show_window<T: ComponentHandle + 'static>(
         if let Err(error) = component.show() {
             log::error!("Failed to show a break window: {error}");
             return;
+        }
+        if let Some(Err(error)) = window.with_winit_window(platform::display::overlay_shown) {
+            log::warn!("Failed to set the style of a break window: {error}");
         }
         reveal(&component);
     })

@@ -2,7 +2,7 @@
 
 A Rust port of [BreakTimer](https://github.com/tom-james-watson/breaktimer-app),
 an app that reminds you to take regular breaks. It lives in the system tray and
-currently supports Linux, both with X11 and with Wayland. On Wayland it needs
+supports Windows and Linux, both with X11 and with Wayland. On Wayland it needs
 XWayland, which most desktops include.
 
 ## Features
@@ -17,7 +17,10 @@ XWayland, which most desktops include.
 ## Building
 
 Building needs a stable Rust toolchain, for example from
-[rustup](https://rustup.rs), and a few system libraries. On Debian and Ubuntu:
+[rustup](https://rustup.rs). On Windows it also needs the "Desktop development
+with C++" workload of the
+[Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/),
+and on Linux a few system libraries. On Debian and Ubuntu:
 
 ```sh
 sudo apt install build-essential pkg-config libasound2-dev libfontconfig-dev
@@ -29,8 +32,9 @@ Then build the app:
 cargo build --release
 ```
 
-The result is `target/release/breaktimer`. On startup it also loads the X11
-libraries, which most desktops include. In case they are missing:
+The result is `target/release/breaktimer`, or `breaktimer.exe` on Windows. On
+Linux it also loads the X11 libraries on startup, which most desktops include. In
+case they are missing:
 
 ```sh
 sudo apt install libx11-6 libxcb1 libxcursor1 libxi6 libxkbcommon0 \
@@ -67,11 +71,13 @@ it.
 
 ### Files
 
-| Path                                       | Content         |
-| ------------------------------------------ | --------------- |
-| `~/.config/breaktimer-rs/config.json`      | Settings        |
-| `~/.config/breaktimer-rs/logs/main.log`    | Log             |
-| `~/.config/autostart/breaktimer-rs.desktop` | Autostart entry |
+The settings are in `config.json` and the log is in `logs/main.log`, both in the
+config directory:
+
+|                  | Linux                                       | Windows                                                                               |
+| ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Config directory | `~/.config/breaktimer-rs`                   | `%APPDATA%\breaktimer-rs`                                                             |
+| Autostart entry  | `~/.config/autostart/breaktimer-rs.desktop` | `BreakTimer RS` in the registry key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` |
 
 In case the original BreakTimer has been used before, its settings are imported
 on the first start. Its own files aren't changed. Don't run both apps at once,
@@ -89,7 +95,7 @@ cargo fmt
   and the state of the system are passed in.
 - `src/app.rs` connects the scheduler with the windows, the tray and the sounds.
 - `src/platform/` contains everything specific to an operating system. To
-  support another one, add a module next to `linux`.
+  support another one, add a module next to `linux` and `windows`.
 - `ui/` contains the windows, written in [Slint](https://slint.dev).
 
 ## License
