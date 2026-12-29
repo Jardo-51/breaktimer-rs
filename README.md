@@ -5,6 +5,36 @@ an app that reminds you to take regular breaks. It lives in the system tray and
 supports Windows and Linux, both with X11 and with Wayland. On Wayland it needs
 XWayland, which most desktops include.
 
+## Comparison with the original
+
+BreakTimer RS 0.1.0 compared to BreakTimer 2.0.3 on Windows 11:
+
+|                              | Original | BreakTimer RS | Difference |
+| ---------------------------- | -------: | ------------: | ---------: |
+| Download size                |  97.4 MB |       25.3 MB |   **−74%** |
+| Size on disk                 | 339.4 MB |       25.3 MB |   **−93%** |
+| RAM usage in the tray        |  76.9 MB |        1.9 MB |   **−98%** |
+| RAM usage with settings open |   147 MB |        6.3 MB |   **−96%** |
+| Startup time                 |   267 ms |         36 ms |   **−86%** |
+
+<details>
+<summary>How this was measured</summary>
+
+- Both apps ran on the same computer (AMD Ryzen 5 PRO 4650U, 8 GB of RAM) with
+  the same settings. BreakTimer RS was built by the "Windows EXE" workflow from
+  commit `5b64ee2`.
+- The download of the original is its installer. Its size on disk is the one of
+  the unpacked app.
+- The RAM usage is the private working set of all processes of the app, as the
+  average of two runs. The total working set, which includes shared memory, was
+  298 MB compared to 15.2 MB in the tray, and 442 MB compared to 28.8 MB with the
+  settings open. It counts memory that several processes share more than once.
+- The startup time is the time from launching the app until its tray icon exists,
+  as the median of 12 launches. These were warm starts, so the files were already
+  cached by the system.
+
+</details>
+
 ## Features
 
 - Breaks as a popup on all monitors, or as a simple notification
