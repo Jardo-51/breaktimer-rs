@@ -50,6 +50,15 @@ attached to the workflow run. It needs glibc 2.39 or newer.
 Make the downloaded file executable before starting it. The commands below also
 work with it, for example `./breaktimer-rs-<version>.AppImage settings`.
 
+### Windows executable
+
+Run the "Windows EXE" workflow on GitHub to build an executable for x86_64. It
+uses the selected branch or tag, unless a different one is entered. The result is
+attached to the workflow run. It's a single file that runs without installation.
+
+The executable isn't signed, so Windows may show a SmartScreen warning when it's
+started for the first time. Select "More info" and "Run anyway" to start it.
+
 ## Usage
 
 ```sh
