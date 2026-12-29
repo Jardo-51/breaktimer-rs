@@ -7,7 +7,9 @@ XWayland, which most desktops include.
 
 ## Comparison with the original
 
-BreakTimer RS 0.1.0 compared to BreakTimer 2.0.3 on Windows 11:
+BreakTimer RS 0.1.0 compared to BreakTimer 2.0.3.
+
+### Windows 11
 
 |                              | Original | BreakTimer RS | Difference |
 | ---------------------------- | -------: | ------------: | ---------: |
@@ -32,6 +34,46 @@ BreakTimer RS 0.1.0 compared to BreakTimer 2.0.3 on Windows 11:
 - The startup time is the time from launching the app until its tray icon exists,
   as the median of 12 launches. These were warm starts, so the files were already
   cached by the system.
+
+</details>
+
+### Linux
+
+The AppImages of both apps on Ubuntu 26.04:
+
+|                              | Original | BreakTimer RS | Difference |
+| ---------------------------- | -------: | ------------: | ---------: |
+| Download size                | 121.8 MB |       16.8 MB |   **−86%** |
+| Size on disk                 | 121.8 MB |       16.8 MB |   **−86%** |
+| RAM usage in the tray        | 135.7 MB |       29.7 MB |   **−78%** |
+| RAM usage with settings open | 144.4 MB |       44.0 MB |   **−70%** |
+| Startup time                 |  2252 ms |        147 ms |   **−93%** |
+
+<details>
+<summary>How this was measured</summary>
+
+- Both apps ran on the same computer (Intel Core i5-8350U, 32 GB of RAM) in a
+  GNOME session on Wayland, with the same settings. BreakTimer RS was built by
+  the "AppImage" workflow from commit `5b64ee2`.
+- The original ran with `--no-sandbox`, like its own desktop entry does. Without
+  it, it doesn't start on systems that restrict unprivileged user namespaces.
+- AppImages run without being installed, so their size on disk is the one of the
+  download. The unpacked files have 304.9 MB compared to 36.5 MB.
+- The RAM usage is the memory that isn't shared with any other process (USS),
+  summed up for all processes of the app, as the average of two runs. It includes
+  the process that provides the files of the AppImage, which is 13 MB of the
+  usage of BreakTimer RS in the tray, and 1 MB of the one of the original.
+- The USS leaves out what the processes of the original share with each other.
+  With shared memory split between the processes using it (PSS), the usage was
+  235.9 MB compared to 29.9 MB in the tray, and 275.6 MB compared to 44.9 MB with
+  the settings open. The total including all shared memory (RSS) was 581 MB
+  compared to 36.7 MB, and 721 MB compared to 52.6 MB. It counts memory that
+  several processes share more than once.
+- The startup time is the time from launching the app until its tray icon exists,
+  as the median of 12 launches. These were warm starts, so the files were already
+  cached by the system. Most of the time of the original is spent on reading the
+  compressed AppImage. When started from the unpacked files, it took 616 ms
+  compared to 81 ms, as the median of 6 launches.
 
 </details>
 
