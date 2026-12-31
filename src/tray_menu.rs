@@ -75,6 +75,7 @@ pub fn build(state: &TrayState) -> Vec<MenuEntry> {
     }
     if state.break_time.is_some() && can_have_break {
         entries.push(Item("Start break now", Command::StartBreakNow));
+        entries.push(Item("Restart break period", Command::RestartBreakPeriod));
     }
 
     entries.extend([
@@ -143,7 +144,8 @@ mod tests {
                 "[Next break in 2 minutes]",
                 "-",
                 "Disable...",
-                "Start break now"
+                "Start break now",
+                "Restart break period"
             ]
         );
     }

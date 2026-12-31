@@ -163,6 +163,7 @@ impl App {
                 self.set_breaks_enabled(false, Some(end_of_day(Local::now())));
             }
             Command::StartBreakNow => self.scheduler.borrow_mut().start_break_now(Local::now()),
+            Command::RestartBreakPeriod => self.restart_schedule(),
             Command::ShowSettings => self.show_settings(),
             Command::ShowAbout => {
                 if let Err(error) = self.show_about() {

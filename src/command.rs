@@ -8,6 +8,7 @@ pub enum Command {
     DisableBreaksFor(TimeDelta),
     DisableBreaksForRestOfDay,
     StartBreakNow,
+    RestartBreakPeriod,
     ShowSettings,
     ShowAbout,
     Quit,
