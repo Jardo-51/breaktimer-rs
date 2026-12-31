@@ -304,7 +304,6 @@ impl Scheduler {
                 if settings.sound_type != SoundType::None {
                     actions.push(Action::PlayStartSound);
                 }
-                self.started_manually = false;
                 self.reset_time_since_last_break(now, "notification shown");
                 self.schedule_next_break(now, settings, actions);
             }
@@ -317,9 +316,11 @@ impl Scheduler {
         }
     }
 
-    /// Schedules a regular break, which can be snoozed as often as allowed.
+    /// Schedules a regular break, which is announced and can be snoozed as often
+    /// as allowed.
     fn schedule_next_break(&mut self, now: Time, settings: &Settings, actions: &mut Vec<Action>) {
         self.postponed_count = 0;
+        self.started_manually = false;
         self.schedule_in(now, settings.break_frequency_seconds, actions, settings);
     }
 
@@ -542,6 +543,16 @@ mod tests {
             [Action::ShowPopup { immediately: true }]
         );
         sim.end_popup();
+        assert_eq!(sim.run(1001, ACTIVE), [POPUP]);
+    }
+
+    #[test]
+    fn restarting_withdraws_a_break_started_manually() {
+        let mut sim = Simulation::new(settings());
+        sim.run(10, ACTIVE);
+        sim.scheduler.start_break_now(sim.now);
+        assert_eq!(sim.scheduler.restart(sim.now, &sim.settings), []);
+        assert_eq!(sim.seconds_left(), Some(1000));
         assert_eq!(sim.run(1001, ACTIVE), [POPUP]);
     }
 
